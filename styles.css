@@ -1764,3 +1764,22 @@ body.user-mode #main { padding-bottom: 96px; }
 .cc-qty { position: absolute; inset-inline-end: 10px; top: 10px; min-width: 22px; height: 22px; border-radius: 8px;
   background: var(--clay); color: #fff; font-size: 12px; font-weight: 800; display: grid; place-items: center; padding: 0 5px; }
 .h-count { font-size: 11.5px; font-weight: 700; color: var(--muted); }
+
+/* v38: أصناف شائعة + اقتراح سعر + تفضيلات + الأكثر طلباً + رد الطلب */
+.goods-wrap { margin-bottom: 12px; }
+.goods-lbl { font-size: 11.5px; font-weight: 700; color: var(--muted); margin-bottom: 7px; }
+.goods-chips { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
+.goods-chips::-webkit-scrollbar { display: none; }
+.goods-chip { flex: 0 0 auto; height: 34px; padding: 0 12px; border-radius: 11px; border: 1px solid var(--line);
+  background: #fff; font: inherit; font-size: 12.5px; font-weight: 700; color: var(--ink); }
+.goods-chip:active { background: var(--clay-soft); border-color: var(--clay); color: var(--clay-d); }
+#name-hint { font-size: 11.5px; color: var(--clay-d); font-weight: 700; display: block; margin-top: 4px; }
+#name-hint:empty { display: none; }
+.top-row { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 12px; -webkit-overflow-scrolling: touch; }
+.top-row::-webkit-scrollbar { display: none; }
+.top-chip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 13px;
+  border-radius: 12px; border: 1px solid var(--line); background: #fff; font: inherit;
+  font-size: 13px; font-weight: 700; color: var(--ink); }
+.top-chip small { font-size: 11px; font-weight: 800; color: var(--clay); }
+.top-chip:active { background: var(--clay-soft); border-color: var(--clay); }
+.req-reply { font-size: 11.5px; font-weight: 700; color: var(--muted); padding: 0 12px 10px; }
