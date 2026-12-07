@@ -55,6 +55,10 @@ function normAr(s) {
     .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
     .replace(/ة/g, 'ه').trim();
 }
+function isoLtr(v) {
+  /* عزل اتجاهي: يخلي الأرقام والهواتف تنقرأ صح داخل نص عربي (واتساب مثلاً) */
+  return '\u2066' + String(v) + '\u2069';
+}
 function icon(id, cls) {
   return '<svg class="' + (cls || '') + '" aria-hidden="true"><use href="#i-' + id + '"/></svg>';
 }
@@ -1011,7 +1015,7 @@ function priceListText() {
     lines.push(p.name + ' (' + p.unit + '): ' + num(p.sell) + (s === 'low' ? ' — الكمية محدودة' : (s === 'out' ? ' — خلصان' : '')));
   });
   lines.push('');
-  if (db.shop.phone) lines.push('للاستفسار والطلب: ' + db.shop.phone);
+  if (db.shop.phone) lines.push('للاستفسار والطلب: ' + isoLtr(db.shop.phone));
   lines.push('الأسعار تتحدث أول بأول.');
   return lines.join('\n');
 }
@@ -1059,9 +1063,9 @@ function receiptHTML(saleId, size) {
   var cust = s.customerId ? customerById(s.customerId) : null;
   var h = '<div class="doc ' + docClass(size) + '">';
   h += '<div class="d-head"><div class="d-shop">' + esc(db.shop.name) + '</div>';
-  if (db.shop.phone) h += '<div class="d-sub">هاتف: <span dir="ltr">' + esc(db.shop.phone) + '</span></div>';
+  if (db.shop.phone) h += '<div class="d-sub">هاتف: <span dir="ltr" class="iso">' + esc(db.shop.phone) + '</span></div>';
   h += '</div><hr>';
-  h += '<div class="d-meta"><span>فاتورة رقم ' + s.no + '</span><span>' + arDateShort(s.ts) + '</span></div>';
+  h += '<div class="d-meta"><span>فاتورة رقم <span dir="ltr">' + s.no + '</span></span><span>' + arDateShort(s.ts) + '</span></div>';
   h += '<div class="d-meta"><span>' + arTime(s.ts) + '</span><span>' + (s.pay === 'credit' ? 'على الحساب' : 'نقداً') + '</span></div>';
   h += '<hr><table>';
   s.items.forEach(function (it) {
@@ -1095,10 +1099,10 @@ function statementHTML(customerId, size) {
   var h = '<div class="doc ' + docClass(size) + '">';
   h += '<div class="d-head"><div class="d-shop">' + esc(db.shop.name) + '</div>' +
     '<div class="d-sub">كشف حساب عميل</div>';
-  if (db.shop.phone) h += '<div class="d-sub">هاتف: <span dir="ltr">' + esc(db.shop.phone) + '</span></div>';
+  if (db.shop.phone) h += '<div class="d-sub">هاتف: <span dir="ltr" class="iso">' + esc(db.shop.phone) + '</span></div>';
   h += '</div><hr>';
   h += '<div class="d-meta"><span>العميل: ' + esc(c.name) + '</span><span>' + arDateShort(Date.now()) + '</span></div>';
-  if (c.phone) h += '<div class="d-meta"><span>هاتف: <span dir="ltr">' + esc(c.phone) + '</span></span><span></span></div>';
+  if (c.phone) h += '<div class="d-meta"><span>هاتف: <span dir="ltr" class="iso">' + esc(c.phone) + '</span></span><span></span></div>';
   h += '<hr>';
 
   if (wide) {
