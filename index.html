@@ -16,7 +16,7 @@
   } catch (e) { window.__DUKKANI_CODE__ = ''; }
 })();
 </script>
-<meta name="dukkani-assets" content="22f42838fda8200544fddbf5a5757d8f88c283fd5533b83107bb39bf11ca1278">
+<meta name="dukkani-assets" content="be9b8cf2cc974b269641de4e016d17be6ac877049084ae34c62ce6fcd279b0ce">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="دكاني">
 <link rel="manifest" href="manifest.webmanifest">
@@ -24,7 +24,7 @@
   <link rel="apple-touch-icon" href="icon-192.png">
 
 <link rel="stylesheet" href="fonts.css">
-<link rel="stylesheet" href="styles.css?v=25">
+<link rel="stylesheet" href="styles.css?v=28">
 </head>
 <body>
 
@@ -52,6 +52,14 @@
     <symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">
       <circle cx="12" cy="12" r="3"/>
       <path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/>
+    </symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/>
+      <rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/>
+    </symbol>
+    <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="9" cy="8.5" r="3.2"/><path d="M2.8 20a6.2 6.2 0 0 1 12.4 0"/>
+      <path d="M16.2 6.2a3 3 0 0 1 0 5.6"/><path d="M18 13.6a5.4 5.4 0 0 1 3.2 4.9"/>
     </symbol>
     <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-minus" viewBox="0 0 24 24" fill="none" stroke-linecap="round"><path d="M5 12h14"/></symbol>
@@ -118,20 +126,27 @@
 <div id="app">
   <header class="topbar">
     <div class="topbar-in">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M4 9.5 5.5 4h13L20 9.5"/>
-            <path d="M4 9.5a2.4 2.4 0 0 0 4.7 0 2.4 2.4 0 0 0 4.7 0 2.4 2.4 0 0 0 4.7 0"/>
-            <path d="M5.5 11.5V20h13v-8.5"/>
-            <path d="M10 20v-5h4v5"/>
-          </svg>
-        </span>
-        <span class="brand-text">
-          <b id="shopNameTop">دكاني</b>
-          <small id="shopSubTop">إدارة الدكان</small>
-        </span>
-      </div>
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 9.5 5.5 4h13L20 9.5"/>
+          <path d="M4 9.5a2.4 2.4 0 0 0 4.7 0 2.4 2.4 0 0 0 4.7 0 2.4 2.4 0 0 0 4.7 0"/>
+          <path d="M5.5 11.5V20h13v-8.5"/>
+          <path d="M10 20v-5h4v5"/>
+        </svg>
+      </span>
+      <span class="brand-text">
+        <b id="shopNameTop">السوق الصغير للتوفير</b>
+        <small id="shopSubTop">نظام إدارة المحل والمبيعات</small>
+      </span>
+      <button class="topbar-more" data-act="go-more" aria-label="المزيد"><svg><use href="#i-grid"/></svg></button>
+    </div>
+    <div class="contact-bar">
+      <span class="cb-info">
+        <b id="cbName">السوق الصغير للتوفير</b>
+        <small id="cbPhone" dir="ltr">0123577469</small>
+      </span>
+      <a class="cb-pill" id="cbCall" href="tel:0123577469"><svg><use href="#i-phone"/></svg><span>اتصال</span></a>
+      <a class="cb-pill wa" id="cbWa" href="https://wa.me/249123577469" target="_blank" rel="noopener"><svg><use href="#i-wa"/></svg><span>واتساب</span></a>
     </div>
   </header>
 
@@ -140,10 +155,10 @@
   <nav class="tabbar" aria-label="التنقل">
     <div class="tabbar-in">
       <button class="tab" data-route="home" aria-label="الرئيسية"><svg><use href="#i-home"/></svg><span>الرئيسية</span></button>
+      <button class="tab" data-route="sell" aria-label="المبيعات"><svg><use href="#i-book"/></svg><span>المبيعات</span></button>
       <button class="tab" data-route="products" aria-label="الأصناف"><svg><use href="#i-box"/></svg><span>الأصناف</span></button>
-      <button class="tab tab-sell" data-route="sell" aria-label="بيع جديد"><span class="sell-dot"><svg><use href="#i-cart"/></svg></span><span>بيع</span></button>
-      <button class="tab" data-route="debts" aria-label="العملاء"><svg><use href="#i-user"/></svg><span>العملاء</span></button>
-      <button class="tab" data-route="more" aria-label="المزيد"><svg><use href="#i-gear"/></svg><span>المزيد</span></button>
+      <button class="tab" data-route="debts" aria-label="العملاء"><svg><use href="#i-users"/></svg><span>العملاء</span></button>
+      <button class="tab" data-route="more" aria-label="المزيد"><svg><use href="#i-grid"/></svg><span>المزيد</span></button>
     </div>
   </nav>
 </div>
@@ -152,6 +167,6 @@
 <div id="sheet-root"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=35"></script>
+<script src="app.js?v=37"></script>
 </body>
 </html>
