@@ -130,8 +130,9 @@ function loadDB() {
   adoptLegacyIfAny();
   /* اسم الدكان الافتراضي الجديد + رقم الهاتف (مرة واحدة، ولو المستخدم ما غيّرهاش) */
   if (!db.shop) db.shop = {};
-  if (!db.shop.name || db.shop.name === 'دكاني' || db.shop.name === 'دكان النيل') db.shop.name = DEFAULT_SHOP.name;
-  if (db.shop.phone === undefined || db.shop.phone === null) db.shop.phone = DEFAULT_SHOP.phone;
+  /* اسم المحل والرقم ثابتين في هذا الإصدار (زي إيكو) */
+  db.shop.name = DEFAULT_SHOP.name;
+  db.shop.phone = DEFAULT_SHOP.phone;
   (db.customers || []).forEach(function (c) { if (!c.code) c.code = nextCustomerCode(); });
   saveDB();
 }
@@ -1702,11 +1703,12 @@ function viewMore() {
   h += '<button class="list-row" data-act="users"><span class="thumb">' + icon('user') + '</span>' +
     '<span class="grow"><span class="t">الموظفون والصلاحيات</span><span class="s">مين يخصم، مين يعدل المخزون، مين يقفل الوردية</span></span>' +
     '<svg class="chev"><use href="#i-chev"/></svg></button>';
+  h += '<button class="list-row" data-act="settings"><span class="thumb">' + icon('gear') + '</span>' +
+    '<span class="grow"><span class="t">بيانات المحل</span><span class="s">' +
+    esc(db.shop.name || 'بدون اسم') + (db.shop.phone ? ' · <span class="ltr">' + esc(db.shop.phone) + '</span>' : ' · بدون رقم') +
+    '</span></span><svg class="chev"><use href="#i-chev"/></svg></button>';
   h += '<button class="list-row" data-act="audit"><span class="thumb">' + icon('book') + '</span>' +
     '<span class="grow"><span class="t">سجل التدقيق</span><span class="s">كل تعديل سعر وجرد ووردية وموظف</span></span>' +
-    '<svg class="chev"><use href="#i-chev"/></svg></button>';
-  h += '<button class="list-row" data-act="settings"><span class="thumb">' + icon('gear') + '</span>' +
-    '<span class="grow"><span class="t">إعدادات الدكان</span><span class="s">اسم الدكان والهاتف للفاتورة ونقاط الولاء</span></span>' +
     '<svg class="chev"><use href="#i-chev"/></svg></button>';
   h += '</div>';
 
@@ -2808,15 +2810,13 @@ function ledgerSheet(type, customerId) {
 /* ---- settings ---- */
 
 function settingsSheet() {
-  var h = sheetHead('إعدادات الدكان');
+  var h = sheetHead('بيانات المحل');
   h += '<div class="sheet-body">';
-  h += '<div class="field" id="f-shopname"><label for="i-shopname">اسم الدكان</label>' +
-    '<input id="i-shopname" value="' + esc(db.shop.name) + '" autocomplete="off">' +
-    '<span class="hint">يظهر في أول التطبيق وفي الإيصالات.</span><span class="err">اكتب اسم الدكان</span></div>';
-  h += '<div class="field"><label for="i-shopphone">رقم الهاتف</label>' +
-    '<input id="i-shopphone" type="tel" inputmode="tel" value="' + esc(db.shop.phone || '') + '" dir="ltr" placeholder="+249...">' +
-    '<span class="hint">يظهر في الإيصال وفي قائمة الواتساب.</span></div>';
-  h += '<button class="btn btn-primary btn-block" data-act="save-settings">' + icon('check') + 'حفظ</button>';
+  h += '<div class="card" style="padding:2px 14px">';
+  h += '<div class="info-row"><span class="lbl">اسم المحل</span><span class="val">' + esc(db.shop.name) + '</span></div>';
+  h += '<div class="info-row"><span class="lbl">رقم الهاتف</span><span class="val iso" dir="ltr">' + esc(db.shop.phone || '—') + '</span></div>';
+  h += '</div>';
+  h += '<p class="muted" style="font-size:12.5px;text-align:center;line-height:1.7">الاسم والرقم ثابتين في هذا الإصدار، وبيظهروا في أعلى التطبيق وفي الإيصال المطبوع.</p>';
   h += '<p class="muted" style="font-size:12.5px;text-align:center">البيانات محفوظة على هذا الجهاز فقط.<br>خد نسخة احتياطية بين فترة وفترة.</p>';
   h += '</div>';
   openSheet(h);
@@ -3851,13 +3851,8 @@ function saveOrder(id) {
 }
 
 function saveSettings() {
-  var n = document.getElementById('i-shopname').value.trim();
-  var ph = (document.getElementById('i-shopphone').value || '').trim();
-  var f = document.getElementById('f-shopname');
-  if (!n) { f.classList.add('invalid'); return; }
-  db.shop.name = n;
-  db.shop.phone = ph;
-  saveDB(); closeSheet(); render(); toast('تم حفظ الإعدادات', 'ok');
+  /* اسم المحل والرقم ثابتين في هذا الإصدار — مفيش حقول تعديل */
+  closeSheet();
 }
 
 function emptyDB() {
