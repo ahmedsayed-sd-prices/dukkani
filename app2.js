@@ -305,6 +305,15 @@ function reportsBreakdownHTML() {
     });
     h += '</div>';
   }
+  var __d0 = new Date(); __d0.setHours(0, 0, 0, 0);
+  var __today = (db.sales || []).filter(function (sl) { return sl.ts >= __d0.getTime(); });
+  if (__today.length) {
+    var __avg = __today.reduce(function (t, sl) { return t + (Number(sl.total) || 0); }, 0) / __today.length;
+    h += '<div class="card list" style="margin-bottom:10px"><div class="list-row">' +
+      '<span class="grow"><span class="t">متوسط الفاتورة اليوم</span>' +
+      '<span class="s">' + num(__today.length) + ' فاتورة</span></span>' +
+      '<span class="end"><span class="amt">' + money0(Math.round(__avg)) + '</span></span></div></div>';
+  }
   var custs = Object.keys(byCust);
   if (custs.length) {
     h += '<div class="h-sec"><span>حسب العميل</span></div><div class="card list">';
@@ -997,6 +1006,7 @@ function productFormSheet(id) {
   h += '<div class="sheet-actions">';
   h += '<button class="btn btn-primary btn-block" data-act="save-product" data-id="' + (id || '') + '">' + icon('check') + 'حفظ</button>';
   if (isNew) h += '<button class="btn btn-quiet btn-block" data-act="save-product" data-id="" data-again="1">' + icon('plus') + 'حفظ وأضف صنف ثاني</button>';
+  if (!isNew) h += '<button class="btn btn-quiet btn-block" data-act="duplicate-product" data-id="' + id + '">' + icon('copy') + 'نسخ الصنف (صنف شبيه)</button>';
   if (!isNew) h += '<button class="btn btn-block" style="color:var(--red)" data-act="delete-product" data-id="' + id + '">' + icon('trash') + 'حذف الصنف</button>';
   h += '</div></div>';
   openSheet(h, { window: true });
