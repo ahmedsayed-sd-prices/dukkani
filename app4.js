@@ -94,7 +94,15 @@ function userGridHTML() {
   }
   if (gone.length) {
     h += '<div id="sec-gone"><div class="h-sec"><span>خلصان</span><span class="h-count">' + num(gone.length) + '</span></div>';
-    h += '<div class="cat-grid">' + gone.map(card).join('') + '</div></div>';
+    h += '<div class="cat-grid">' + gone.map(function (p) {
+      return '<button class="cat-card off" data-act="g-ask" data-id="' + p.id + '">' +
+        '<span class="cc-thumb" style="background:' + avatarFor(p.name).color + ';color:#fff">' +
+        '<b>' + esc(avatarFor(p.name).ch) + '</b></span>' +
+        '<span class="cc-name">' + esc(p.name) + '</span>' +
+        '<span class="cc-price">' + num(p.sell) + '<small>' + CURRENCY + '</small></span>' +
+        '<span class="cc-unit">' + esc(p.unit || '') + '</span>' +
+        '<span class="cc-state out">بلّغني</span></button>';
+    }).join('') + '</div></div>';
   }
   return h;
 }
@@ -111,6 +119,13 @@ function renderUser() {
     '<button class="admin-link" data-act="g-admin" aria-label="دخول الإدارة">' + icon('gear') + 'الأدمن</button></div>';
   h += welcomeHTML();
   h += '<p class="wa-note"><i class="wa-ico">' + icon('wa') + '</i>الطلب بيوصل للمحل على واتساب</p>';
+  var __lu = (db.settings && db.settings.pricesUpdatedAt) || 0;
+  if (__lu) h += '<p class="price-upd">آخر تحديث للأسعار: ' + arDateShort(__lu) + '</p>';
+  var __lg = (db.settings && db.settings.lastGuestOrder) || null;
+  if (__lg && __lg.items && __lg.items.length && !guestCount()) {
+    h += '<button class="again-strip" data-act="g-again">' + icon('clock') +
+      'اطلب تاني آخر طلب (' + num(__lg.items.length) + ' صنف)</button>';
+  }
   h += '<div class="search">' + icon('search') +
     '<input id="q-guest" type="search" placeholder="دوّر على صنف" value="' + esc(guestQ) + '" autocomplete="off">' +
     (guestQ ? '<button class="clr" data-act="g-clear" aria-label="مسح">' + icon('x') + '</button>' : '') + '</div>';
@@ -119,6 +134,7 @@ function renderUser() {
   main.innerHTML = h;
   main.classList.remove('with-cart');
   document.body.classList.add('user-mode');
+  if (window.__syncToTop) window.__syncToTop();
 }
 function render() {
   if (uiMode() === 'user') { renderUser(); return; }
@@ -137,6 +153,10 @@ function guestSubmit() {
   };
   db.requests = db.requests || [];
   db.requests.push(req);
+  db.settings.lastGuestOrder = {
+    ts: req.ts,
+    items: (req.items || []).map(function (i) { return { id: i.id, qty: i.qty }; })
+  };
   audit('guest-order', 'طلب من ' + g.name + ' · ' + money0(guestTotal()));
   saveDB();
   deliverOrderWA(req);
@@ -196,7 +216,8 @@ function requestsSectionHTML() {
   var list = (db.requests || []).slice().sort(function (a, b) { return b.ts - a.ts; });
   var fresh = list.filter(function (r) { return r.status === 'new'; });
   if (!list.length) return '';
-  var h = '<div class="h-sec"><span>طلبات العملاء (على هذا الجهاز)' + (fresh.length ? ' (' + num(fresh.length) + ' جديد)' : '') + '</span>' +
+  var freshTotal = fresh.reduce(function (t, r) { return t + (Number(r.total) || 0); }, 0);
+  var h = '<div class="h-sec"><span>طلبات العملاء (على هذا الجهاز)' + (fresh.length ? ' (' + num(fresh.length) + ' جديد · ' + money0(freshTotal) + ')' : '') + '</span>' +
     '<button class="h-lnk" data-act="req-all">الكل</button></div>';
   h += '<div class="card list">';
   list.slice(0, 4).forEach(function (r) {
@@ -274,7 +295,7 @@ document.addEventListener('click', function (e) {
   var act = el.dataset.act, id = el.dataset.id || '';
   var mine = { 'g-add': 1, 'g-send': 1, 'g-clear': 1, 'g-admin': 1, 'pin-setup': 1, 'pin-login': 1,
     'req-ok': 1, 'req-no': 1, 'req-all': 1, 'mode-user': 1, 'mode-admin': 1,
-    'g-jump': 1, 'g-resend': 1, 'req-copy': 1, 'req-filter': 1, 'g-sub': 1, 'g-review': 1, 'g-empty': 1 };
+    'g-jump': 1, 'g-resend': 1, 'req-copy': 1, 'req-filter': 1, 'g-sub': 1, 'g-review': 1, 'g-empty': 1, 'g-ask': 1, 'g-again': 1, 'g-top': 1 };
   if (!mine[act]) return;
   e.preventDefault(); e.stopPropagation();
   if (act === 'g-add') {
@@ -289,6 +310,26 @@ document.addEventListener('click', function (e) {
     if (sheetIsOpen()) guestCartSheet(); else render();
   }
   else if (act === 'g-review') guestCartSheet();
+  else if (act === 'g-ask') {
+    var ap = productById(id);
+    if (ap) {
+      var msg = 'السلام عليكم، عايز ' + ap.name + ' من ' + ((db.shop && db.shop.name) || 'المحل') + ' — متى يتوفر؟';
+      window.open('https://wa.me/' + waNumber() + '?text=' + encodeURIComponent(msg), '_blank');
+    }
+  }
+  else if (act === 'g-again') {
+    var lg = (db.settings && db.settings.lastGuestOrder) || null;
+    if (lg && lg.items) {
+      guestCart = {};
+      lg.items.forEach(function (i) {
+        var pp = productById(i.id);
+        if (pp) guestCart[i.id] = Number(i.qty) || 1;
+      });
+      if (Object.keys(guestCart).length) guestCartSheet();
+      else toast('الأصناف مش موجودة دلوقتي', 'err');
+    }
+  }
+  else if (act === 'g-top') { window.scrollTo({ top: 0, behavior: 'smooth' }); }
   else if (act === 'g-empty') { guestCart = {}; closeSheet(); render(); toast('فرّغنا السلة', 'ok'); }
   else if (act === 'g-send') guestSubmit();
   else if (act === 'g-clear') { guestQ = ''; render(); }
@@ -611,7 +652,7 @@ function requestToInvoice(id) {
     var p = productById(it.id);
     if (p) p.qty = Math.max(0, Math.round((Number(p.qty) - it.qty) * 100) / 100);
   });
-  r.status = 'accepted'; r.saleId = sale.id;
+  r.status = 'delivered'; r.saleId = sale.id;
   audit('request-invoice', 'فاتورة ' + sale.no + ' من طلب ' + r.name);
   saveDB(); clearCaches(); render();
   toast('اتعملت فاتورة رقم ' + sale.no + ' من طلب ' + r.name, 'ok');
@@ -771,6 +812,30 @@ document.addEventListener('click', function (e) {
   };
 })();
 
+
+/* ---------- v45: زر فوق العائم في الكتالوج ---------- */
+(function () {
+  var btn = null;
+  function ensure() {
+    var want = uiMode() === 'user';
+    if (want && !btn) {
+      btn = document.createElement('button');
+      btn.className = 'to-top';
+      btn.setAttribute('data-act', 'g-top');
+      btn.setAttribute('aria-label', 'فوق');
+      btn.innerHTML = icon('chev');
+      document.body.appendChild(btn);
+    } else if (!want && btn) { btn.remove(); btn = null; }
+  }
+  function sync() {
+    ensure();
+    if (!btn) return;
+    btn.classList.toggle('show', window.scrollY > 320);
+  }
+  window.addEventListener('scroll', sync, { passive: true });
+  document.addEventListener('click', function () { setTimeout(sync, 60); }, true);
+  window.__syncToTop = sync;
+})();
 
 /* ---------- v41: تسليم الطلب للمحل على واتساب ---------- */
 function waNumber() {
