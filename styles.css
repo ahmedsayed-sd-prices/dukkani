@@ -838,3 +838,4 @@ main {
 .list-row .end, .prod-row .price { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .prod-row .price .q { display: block; line-height: 1.3; }
 main.with-cart { padding-bottom: calc(var(--tab-h) + 104px); }
+.iso { unicode-bidi: isolate; }
