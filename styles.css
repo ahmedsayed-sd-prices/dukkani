@@ -1799,7 +1799,7 @@ body.user-mode #main { padding-bottom: 96px; }
 /* v42 */
 .wa-ico { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px;
   border-radius: 50%; background: #25D366; flex: 0 0 auto; }
-.wa-ico svg { width: 12px; height: 12px; }
+.wa-ico svg { width: 12px; height: 12px; stroke: #fff; stroke-width: 2.4; fill: none; }
 .cc-unit { font-size: 11px; color: var(--muted, #6B7385); margin-top: -2px; }
 .jump-row { display: flex; gap: 8px; overflow-x: auto; padding: 0 0 10px; -webkit-overflow-scrolling: touch; }
 .jump { flex: 0 0 auto; border: 1px solid var(--line); background: #fff; color: var(--ink);
