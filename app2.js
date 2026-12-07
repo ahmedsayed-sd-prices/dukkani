@@ -957,7 +957,7 @@ function productFormSheet(id) {
     '<span class="hint" id="name-hint"></span>' +
     '<span class="err">اكتب اسم الصنف</span></div>';
   h += '<datalist id="dl-goods">' + (typeof goodsNamesList === 'function' ? goodsNamesList() : '') + '</datalist>';
-  h += '<div class="field"><label for="i-barcode">الباركود</label>' +
+  h += '<div class="field" id="f-barcode"><label for="i-barcode">الباركود</label>' +
     '<input id="i-barcode" inputmode="numeric" value="' + esc(p.barcode || '') + '" placeholder="امسح الباركود أو اكتبه" autocomplete="off">' +
     '<span class="hint">الماسح بيكتب الرقم هنا، وEnter في شاشة البيع بيضيف الصنف.</span></div>';
   h += '<div class="field-row">';
@@ -984,7 +984,7 @@ function productFormSheet(id) {
       'المتغيرات (مقاس/لون) ' + (hasVariants(p) ? '· ' + p.variants.length : '') + '</button>';
     h += '<button class="btn btn-quiet btn-block" data-act="stock-take" data-id="' + id + '">' + icon('check') + 'جرد الصنف (تعديل الكمية بسبب)</button>';
   }
-  h += '<label class="check-line"><input type="checkbox" id="i-service" onchange="var d=this.checked?\'none\':\'\';var a=document.getElementById(\'f-qty\'),b=document.getElementById(\'f-min\');if(a)a.style.display=d;if(b)b.style.display=d;"' + (p.service ? ' checked' : '') + '>' +
+  h += '<label class="check-line"><input type="checkbox" id="i-service" onchange="var d=this.checked?\'none\':\'\';var a=document.getElementById(\'f-qty\'),b=document.getElementById(\'f-min\'),c=document.getElementById(\'f-barcode\');if(a)a.style.display=d;if(b)b.style.display=d;if(c)c.style.display=d;"' + (p.service ? ' checked' : '') + '>' +
     '<span>خدمة (مش بضاعة — بدون مخزون، وتظهر في قسم «خدمات» بالكتالوج)</span></label>';
   h += '<div class="field" id="f-min"><label for="i-min">تنبيه لما الكمية توصل</label>' +
     '<input id="i-min" type="number" inputmode="decimal" min="0" step="any" value="' + esc(p.min) + '">' +
@@ -1231,4 +1231,4 @@ function paymentSheet(customerId) {
     '<button class="btn btn-primary btn-block" data-act="save-payment" data-id="' + c.id + '">' + icon('check') + 'سجّل السداد</button>' +
     '<button class="btn btn-block" data-act="close-sheet">إلغاء</button></div>';
   openSheet(h, { window: true });
-}
+      }
