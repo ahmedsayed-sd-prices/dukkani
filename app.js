@@ -1366,6 +1366,16 @@ function viewSell() {
     '</button>';
   if (cs) h += contactBtnsHTML(cs.phone);
   h += '</div>';
+  var __recent = (db.customers || []).slice().sort(function (a, b) {
+    return (Number(b.lastSeen) || Number(b.createdAt) || 0) - (Number(a.lastSeen) || Number(a.createdAt) || 0);
+  }).slice(0, 4);
+  if (__recent.length) {
+    h += '<div class="recent-cust"><span class="rc-lbl">آخر عملاء</span>' +
+      __recent.map(function (c) {
+        return '<button class="rc-chip' + (ui.custForSale === c.id ? ' on' : '') + '" data-act="choose-cust" data-id="' + c.id + '">' +
+          esc(c.name) + '</button>';
+      }).join('') + '</div>';
+  }
   h += '<div id="sell-grid">' + sellGridHTML() + '</div>';
   h += '<div id="cart-slot">' + cartBarHTML() + '</div>';
   return h;
