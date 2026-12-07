@@ -1184,9 +1184,10 @@ function doPrint(kind, id, size) {
      في المتصفح العادي نرجع لـ window.print. */
   var bridge = window.AndroidPrint;
   var hasBridge = !!(bridge && typeof bridge.print === 'function');
+  var widthMm = size === '58' ? 58 : size === '80' ? 80 : 210;
   setTimeout(function () {
     try {
-      if (hasBridge) bridge.print();
+      if (hasBridge) bridge.print(widthMm);
       else window.print();
     } catch (e) {
       try { window.print(); } catch (e2) { toast('الطباعة ما اشتغلت من هذا المتصفح.', 'err'); }
