@@ -624,6 +624,22 @@ document.addEventListener('click', function (e) {
     case 'edit-product': productFormSheet(id); break;
     case 'filter': ui.filter = val; render(); break;
     case 'prod-sort': ui.psort = t.dataset.val || 'name'; render(); break;
+    case 'duplicate-product': {
+      var __src = productById(id);
+      if (!__src) break;
+      var __cp = JSON.parse(JSON.stringify(__src));
+      __cp.id = uid('p');
+      __cp.name = __src.name + ' (نسخة)';
+      __cp.qty = 0;
+      __cp.barcode = '';
+      __cp.createdAt = Date.now();
+      db.products.push(__cp);
+      saveDB(); clearCaches(); render();
+      closeSheet();
+      toast('نسخنا ' + __src.name + ' — عدّل الاسم والسعر', 'ok');
+      productFormSheet(__cp.id);
+      break;
+    }
     case 'clear-q': ui.q = ''; render(); break;
     case 'save-product': window.__saveAgain = t.dataset.again === '1'; saveProduct(id); break;
     case 'delete-product': {
@@ -1053,6 +1069,7 @@ function saveProduct(id) {
       variants: [], share: false, service: !!(document.getElementById('i-service') || {}).checked, createdAt: Date.now()
     });
   }
+  db.settings.pricesUpdatedAt = Date.now();
   saveDB();
   var again = !id && document.querySelector('[data-act="save-product"][data-again]') &&
     window.__saveAgain === true;
