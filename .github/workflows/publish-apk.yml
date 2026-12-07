@@ -1,9 +1,5 @@
 name: publish-apk
 on:
-  push:
-    paths:
-      - 'apk.part*.b64'
-      - '.github/workflows/publish-apk.yml'
   workflow_dispatch:
 permissions:
   contents: write
@@ -17,6 +13,7 @@ jobs:
           cat apk.part*.b64 | base64 -d > /tmp/dukkani.apk
           ls -l /tmp/dukkani.apk
           sha256sum /tmp/dukkani.apk
+          head -c 2 /tmp/dukkani.apk | grep -q PK || { echo "not a zip/apk"; exit 1; }
       - name: Commit APK
         run: |
           cp /tmp/dukkani.apk dukkani.apk
