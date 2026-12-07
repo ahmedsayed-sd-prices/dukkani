@@ -1,5 +1,5 @@
 {
- "assets": "ecdc2858c89c7588124cd8d10102dfa605fb43aa4c96ff760635053b7e2ea692",
+ "assets": "e77b55f2b4b6a99707901c1b20311a151af9dff1cb92006334ebc57f1caf5f3b",
  "files": {
   "app.js": {
    "sha256": "fb251f3f0d4edc4df53f48b085905c94880a95bf0382f84b6744e82b5c8b7584",
@@ -62,8 +62,8 @@
    "size": 16464
   },
   ".nojekyll": {
-   "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
-   "size": 1
+   "sha256": "fbd1f96d470ef4ddbf77c12f2a6760033024b5ad5cfbc59c14c30e46c143a88c",
+   "size": 49
   },
   "index.html": {
    "sha256": "ab7cec4d9d7c43582d67906a0e5bc8c51cef749fb32e558231b0d908984068ed",
