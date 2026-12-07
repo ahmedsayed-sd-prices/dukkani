@@ -984,6 +984,8 @@ function productFormSheet(id) {
       'المتغيرات (مقاس/لون) ' + (hasVariants(p) ? '· ' + p.variants.length : '') + '</button>';
     h += '<button class="btn btn-quiet btn-block" data-act="stock-take" data-id="' + id + '">' + icon('check') + 'جرد الصنف (تعديل الكمية بسبب)</button>';
   }
+  h += '<label class="check-line"><input type="checkbox" id="i-service" onchange="var d=this.checked?\'none\':\'\';var a=document.getElementById(\'f-qty\'),b=document.getElementById(\'f-min\');if(a)a.style.display=d;if(b)b.style.display=d;"' + (p.service ? ' checked' : '') + '>' +
+    '<span>خدمة (مش بضاعة — بدون مخزون، وتظهر في قسم «خدمات» بالكتالوج)</span></label>';
   h += '<div class="field" id="f-min"><label for="i-min">تنبيه لما الكمية توصل</label>' +
     '<input id="i-min" type="number" inputmode="decimal" min="0" step="any" value="' + esc(p.min) + '">' +
     '<span class="hint">لما تبقى الكمية أقل أو تساوي هذا الرقم، الصنف يظهر في «ناقص».</span>' +
