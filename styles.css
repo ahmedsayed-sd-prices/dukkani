@@ -904,3 +904,28 @@ main.with-cart { padding-bottom: calc(var(--tab-h) + 104px); }
 .banner { padding: 11px 13px; font-size: 12.5px; }
 .banner b { font-size: 13px; }
 .crt b { font-size: 15.5px; }
+
+/* ---------- أول تشغيل: دكان فاضي ---------- */
+.firstrun {
+  margin-top: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: var(--shadow);
+  padding: 22px 18px 18px;
+  text-align: center;
+}
+.firstrun .fr-ic {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: var(--green-l);
+  display: grid;
+  place-items: center;
+  margin: 0 auto 12px;
+}
+.firstrun .fr-ic svg { width: 26px; height: 26px; stroke: var(--green); stroke-width: 1.8; }
+.firstrun h2 { font-size: 19px; font-weight: 800; letter-spacing: -.2px; }
+.firstrun p { font-size: 13.5px; color: var(--muted); line-height: 1.6; margin: 6px 0 16px; }
+.firstrun .btn { margin-top: 8px; }
+.firstrun .btn-ghost { color: var(--muted); font-weight: 700; }
