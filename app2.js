@@ -1225,4 +1225,4 @@ function paymentSheet(customerId) {
     '<button class="btn btn-primary btn-block" data-act="save-payment" data-id="' + c.id + '">' + icon('check') + 'سجّل السداد</button>' +
     '<button class="btn btn-block" data-act="close-sheet">إلغاء</button></div>';
   openSheet(h, { window: true });
-        }
+}
