@@ -278,6 +278,21 @@ function adoptLegacyIfAny() {
   window.__legacyKept = true;
 }
 
+/* زرارين الاتصال والواتساب — ظاهرين دايماً، وبيبقوا باهتين لو مفيش رقم */
+function contactBtnsHTML(phone) {
+  var p = String(phone || '').trim();
+  var wa = p ? waNumber(p) : '';
+  var off = !p || !wa;
+  var out = '';
+  out += '<a class="act-btn' + (off ? ' is-off' : '') + '" href="' + (off ? '#' : 'https://wa.me/' + wa) + '"' +
+    (off ? ' aria-disabled="true" tabindex="-1"' : ' target="_blank" rel="noopener"') +
+    ' aria-label="واتساب">' + icon('wa') + '</a>';
+  out += '<a class="act-btn' + (off ? ' is-off' : '') + '" href="' + (off ? '#' : 'tel:' + p) + '"' +
+    (off ? ' aria-disabled="true" tabindex="-1"' : '') +
+    ' aria-label="اتصال">' + icon('phone') + '</a>';
+  return out;
+}
+
 /* رقم واتساب بالصيغة الدولية: 0123577469 -> 249123577469 */
 function waNumber(raw) {
   var d = String(raw || '').replace(/\D/g, '');
@@ -601,9 +616,17 @@ function render() {
   markTabs();
   if (routeChanged) window.scrollTo(0, 0);
   var t = document.getElementById('shopNameTop');
-  if (t) t.textContent = db.shop.name || 'دكاني';
+  if (t) t.textContent = db.shop.name || DEFAULT_SHOP.name;
   var sub = document.getElementById('shopSubTop');
-  if (sub) sub.textContent = arDate(Date.now());
+  if (sub) sub.textContent = 'نظام إدارة المحل والمبيعات';
+  var cbn = document.getElementById('cbName');
+  if (cbn) cbn.textContent = db.shop.name || DEFAULT_SHOP.name;
+  var cbp = document.getElementById('cbPhone');
+  if (cbp) cbp.textContent = db.shop.phone || '';
+  var cbc = document.getElementById('cbCall');
+  if (cbc) cbc.setAttribute('href', 'tel:' + (db.shop.phone || ''));
+  var cbw = document.getElementById('cbWa');
+  if (cbw) cbw.setAttribute('href', 'https://wa.me/' + waNumber(db.shop.phone));
   main.classList.toggle('with-cart', route.name === 'sell' && cartLines().length > 0);
 }
 
@@ -1206,10 +1229,13 @@ function viewSell() {
     '<input id="q-sell" type="search" placeholder="دوّر على صنف" value="' + esc(ui.sellQ) + '" data-input="q-sell" autocomplete="off">' +
     (ui.sellQ ? '<button class="clr" data-act="clear-sell-q" aria-label="مسح">' + icon('x') + '</button>' : '') + '</div>';
   var cs = ui.custForSale ? customerById(ui.custForSale) : null;
+  h += '<div class="sell-cust-row">';
   h += '<button class="cust-chip' + (cs ? ' on' : '') + '" data-act="pick-customer">' + icon('user') +
     '<span>' + (cs ? 'الفاتورة على اسم <b>' + esc(cs.name) + '</b>' : 'أضف عميل للفاتورة') + '</span>' +
     (cs ? '<i class="chip-x" data-act="clear-cust" aria-label="شيل العميل">' + icon('x') + '</i>' : '') +
     '</button>';
+  if (cs) h += contactBtnsHTML(cs.phone);
+  h += '</div>';
   h += '<div id="sell-grid">' + sellGridHTML() + '</div>';
   h += '<div id="cart-slot">' + cartBarHTML() + '</div>';
   return h;
@@ -1564,15 +1590,9 @@ function viewCustomer(id) {
   var h = '';
   h += '<div class="cust-head">';
   h += '<button class="back-btn" data-act="back" aria-label="رجوع">' + icon('back') + '</button>';
-  h += '<div style="flex:1;min-width:0"><h1>' + esc(c.name) + '</h1><div class="s">' +
+  h += '<div class="cust-id"><h1>' + esc(c.name) + '</h1><div class="s">' +
     (c.phone ? '<span class="ltr">' + esc(c.phone) + '</span>' : 'بدون رقم') + '</div></div>';
-  var wa = c.phone ? waNumber(c.phone) : '';
-  if (c.phone) {
-    h += '<a class="act-btn' + (wa ? '' : ' is-off') + '" href="' + (wa ? 'https://wa.me/' + wa : '#') + '"' +
-      (wa ? ' target="_blank" rel="noopener"' : ' aria-disabled="true" onclick="return false"') +
-      ' aria-label="واتساب">' + icon('wa') + '</a>';
-    h += '<a class="act-btn" href="tel:' + esc(c.phone) + '" aria-label="اتصال">' + icon('phone') + '</a>';
-  }
+  h += '<span class="cust-spacer" aria-hidden="true"></span>';
   h += '</div>';
   if (c.notes || c.email) {
     h += '<div class="card" style="margin-top:10px;padding:2px 14px">';
@@ -1585,10 +1605,16 @@ function viewCustomer(id) {
     '<div class="big' + (bal > 0 ? ' red' : '') + '">' + money0(Math.abs(bal)) + '</div>' +
     '<div class="sub">' + (bal > 0 ? 'دين مستحق' : (bal < 0 ? 'دفع زيادة' : 'مسدد بالكامل')) + '</div></div>';
 
-  h += '<div class="row-3" style="margin-top:10px">';
-  h += '<button class="btn btn-sm btn-quiet" data-act="add-charge" data-id="' + c.id + '">' + icon('plus') + 'دين</button>';
-  h += '<button class="btn btn-sm ' + (bal > 0 ? 'btn-primary' : 'btn-quiet') + '" data-act="pay-debt" data-id="' + c.id + '">' + icon('cash') + 'سداد</button>';
+  var cwa = c.phone ? waNumber(c.phone) : '';
+  var coff = !c.phone || !cwa;
+  h += '<div class="cust-actions">';
   h += '<button class="btn btn-sm btn-quiet" data-act="print-statement" data-id="' + c.id + '">' + icon('print') + 'كشف</button>';
+  h += '<button class="btn btn-sm ' + (bal > 0 ? 'btn-primary' : 'btn-quiet') + '" data-act="pay-debt" data-id="' + c.id + '">' + icon('cash') + 'سداد</button>';
+  h += '<button class="btn btn-sm btn-quiet" data-act="add-charge" data-id="' + c.id + '">' + icon('plus') + 'دين</button>';
+  h += '<a class="btn btn-sm btn-quiet' + (coff ? ' is-off' : '') + '" href="' + (coff ? '#' : 'tel:' + esc(c.phone)) + '"' +
+    (coff ? ' aria-disabled="true" tabindex="-1"' : '') + '>' + icon('phone') + 'اتصال</a>';
+  h += '<a class="btn btn-sm btn-quiet' + (coff ? ' is-off' : '') + '" href="' + (coff ? '#' : 'https://wa.me/' + cwa) + '"' +
+    (coff ? ' aria-disabled="true" tabindex="-1"' : ' target="_blank" rel="noopener"') + '>' + icon('wa') + 'واتساب</a>';
   h += '</div>';
   if (c.phone) {
     h += '<button class="btn btn-quiet btn-block" style="margin-top:10px" data-act="wa-price-cust" data-id="' + c.id + '">' +
