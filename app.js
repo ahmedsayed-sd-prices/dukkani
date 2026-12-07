@@ -127,6 +127,7 @@ function loadDB() {
   /* بيانات النسخة القديمة: تنتقل بس لو الدكان الجديد فاضي.
      لو فيه بيانات، القديمة تتحفظ جانباً وما ينلمس شي. */
   adoptLegacyIfAny();
+  (db.customers || []).forEach(function (c) { if (!c.code) c.code = nextCustomerCode(); });
   saveDB();
 }
 
@@ -269,6 +270,25 @@ function adoptLegacyIfAny() {
   /* الجديد فيه بيانات: نحفظ القديم جانباً، وما نستبدل ولا ندمج من غير ما نوري المستخدم */
   try { localStorage.setItem(KEPT_KEY, JSON.stringify(leg)); } catch (e) {}
   window.__legacyKept = true;
+}
+
+/* كود العميل: قصير وثابت، بيتطبع على بطاقة الولاء والماسح بيلاقيه في شاشة البيع */
+function nextCustomerCode() {
+  var used = {}, max = 0;
+  (db.customers || []).forEach(function (c) {
+    if (!c.code) return;
+    used[c.code] = 1;
+    var m = /^D(\d+)$/.exec(c.code);
+    if (m) max = Math.max(max, parseInt(m[1], 10));
+  });
+  var n = max + 1, code = '';
+  do { code = 'D' + ('0000' + n).slice(-4); n++; } while (used[code]);
+  return code;
+}
+function ensureCustomerCode(c) {
+  if (!c) return '';
+  if (!c.code) { c.code = nextCustomerCode(); saveDB(); }
+  return c.code;
 }
 
 function keptLegacy() {
@@ -1940,7 +1960,7 @@ function importProductsCSV(file) {
 function loyaltyCardSheet(cid) {
   var c = customerById(cid);
   if (!c) return;
-  if (!c.code) { c.code = 'C' + String(c.id).replace(/[^a-z0-9]/gi, '').slice(-6).toUpperCase(); saveDB(); }
+  ensureCustomerCode(c);
   var h = sheetHead('بطاقة ولاء — ' + esc(c.name));
   h += '<div class="sheet-body">';
   h += '<div class="card" style="padding:16px;text-align:center">' +
@@ -2039,7 +2059,8 @@ function handleScan(code) {
   if (!code) return;
   stopScan();
   closeSheet();
-  var cust = db.customers.filter(function (c) { return c.code && c.code === code; })[0];
+  var up = code.toUpperCase();
+  var cust = db.customers.filter(function (c) { return c.code && String(c.code).toUpperCase() === up; })[0];
   if (cust) { go('customer', cust.id); toast('حساب ' + cust.name, 'ok'); return; }
   var line = findBarcodeLine(code);
   if (line) { addLine(line); toast('اتضاف للسلة', 'ok'); return; }
@@ -2203,6 +2224,7 @@ function mountSheet(inner) {
     '<div class="sheet-grip"></div>' + inner + '</div>';
   if (!wasOpen) {
     sheetRoot.classList.add('open');
+    document.body.classList.add('sheet-open'); /* التنبيهات تطلع فوق، مش فوق محتوى النافذة */
     lockSheetScroll();
   }
 }
@@ -2224,6 +2246,7 @@ function closeSheetDom() {
   if (typeof stopScan === 'function') stopScan();
   sheetRoot = sheetRoot || document.getElementById('sheet-root');
   sheetRoot.classList.remove('open');
+  document.body.classList.remove('sheet-open');
   sheetRoot.innerHTML = '';
   unlockSheetScroll();
   sheetStack = [];
@@ -3705,6 +3728,7 @@ function saveCustomer(id) {
   if (ex) {
     ex.phone = phone || ex.phone; ex.email = email || ex.email; ex.notes = notes || ex.notes;
   } else {
+    c.code = nextCustomerCode();
     db.customers.push(c);
     audit('cust-save', 'عميل جديد: ' + name);
   }
