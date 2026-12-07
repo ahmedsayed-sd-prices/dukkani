@@ -8,15 +8,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Assemble scan.js from parts
+      - name: Assemble scan.js and barcode.js from parts
         run: |
           cat scan.part*.b64 | base64 -d > scan.js
-          ls -l scan.js
-          sha256sum scan.js
-          head -c 30 scan.js; echo
-      - name: Commit scan.js
+          cat bar.part*.b64 | base64 -d > barcode.js
+          ls -l scan.js barcode.js
+          sha256sum scan.js barcode.js
+      - name: Commit
         run: |
           git config user.name "scan-bot"
           git config user.email "scan-bot@users.noreply.github.com"
-          git add scan.js
-          if git diff --cached --quiet; then echo "no change"; else git commit -m "Publish scan.js from parts" && git push; fi
+          git add scan.js barcode.js
+          if git diff --cached --quiet; then echo "no change"; else git commit -m "Publish scan.js and barcode.js from parts" && git push; fi
