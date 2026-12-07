@@ -589,7 +589,7 @@ function lowStock() {
 }
 /* ---------------- render: shell & router ---------------- */
 
-function render() {
+function renderAdmin() {
   var main = document.getElementById('main');
   var html = '';
   switch (route.name) {
@@ -629,6 +629,8 @@ function render() {
   if (cbw) cbw.setAttribute('href', 'https://wa.me/' + waNumber(db.shop.phone));
   main.classList.toggle('with-cart', route.name === 'sell' && cartLines().length > 0);
 }
+
+function render() { renderAdmin(); }
 
 function markTabs() {
   var map = { home: 'home', products: 'products', sell: 'sell', debts: 'debts', customer: 'debts', reports: 'more', more: 'more' };
@@ -1007,6 +1009,7 @@ function viewHome() {
   var recent = db.sales.slice().sort(function (a, b) { return b.ts - a.ts; }).slice(0, 4);
 
   var h = '';
+  if (typeof requestsSectionHTML === 'function') h += requestsSectionHTML();
   var sh = openShift();
   h += '<div class="search">' + icon('search') +
     '<input type="search" placeholder="دوّر: صنف · عميل · رقم فاتورة · باركود" value="' + esc(ui.hq || '') + '" data-input="q-home" autocomplete="off">' +
@@ -1485,4 +1488,4 @@ function cartTotals() {
   t.cost = Math.round(t.cost * 100) / 100;
   t.profit = Math.round((t.total - t.cost) * 100) / 100;
   return t;
-          }
+       }
