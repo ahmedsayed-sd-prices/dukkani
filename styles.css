@@ -1709,3 +1709,12 @@ main { padding-top: 14px; }
 
 /* مساحة الأمان تحت الشريط السفلي (أجهزة فيها شريط هوم) */
 .tabbar { padding-bottom: env(safe-area-inset-bottom, 0px); }
+
+/* v35: تسهيلات البيع السريع والتراجع والنسخة الاحتياطية */
+.h-sec .h-lnk { background: none; border: 0; color: var(--clay); font-size: 12.5px; font-weight: 700; padding: 4px 0; }
+.qs-row { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 10px; -webkit-overflow-scrolling: touch; }
+.qs-row::-webkit-scrollbar { display: none; }
+.qs-chip { flex: 0 0 auto; height: 38px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line);
+  background: #fff; color: var(--ink); font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.qs-chip:active { background: var(--clay-soft); border-color: var(--clay); }
+.rep-cmp { font-size: 12.5px; font-weight: 700; color: rgba(255, 255, 255, .8); margin-top: 6px; }
