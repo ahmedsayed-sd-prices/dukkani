@@ -1,0 +1,26 @@
+name: publish-apk
+on:
+  push:
+    paths:
+      - 'apk.part*.b64'
+      - '.github/workflows/publish-apk.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble APK from parts
+        run: |
+          cat apk.part*.b64 | base64 -d > /tmp/dukkani.apk
+          ls -l /tmp/dukkani.apk
+          sha256sum /tmp/dukkani.apk
+      - name: Commit APK
+        run: |
+          cp /tmp/dukkani.apk dukkani.apk
+          git config user.name "apk-bot"
+          git config user.email "apk-bot@users.noreply.github.com"
+          git add dukkani.apk
+          if git diff --cached --quiet; then echo "no change"; else git commit -m "Publish dukkani.apk from parts" && git push; fi
