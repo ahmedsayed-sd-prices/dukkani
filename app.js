@@ -73,13 +73,39 @@ var route = { name: 'home', param: '' };
 function loadDB() {
   var raw = null;
   try { raw = localStorage.getItem(KEY); } catch (e) { raw = null; }
-  if (!raw) { db = seedDB(); saveDB(); return; }
+  if (!raw) { db = emptyDB(); saveDB(); return; }
   try {
     db = JSON.parse(raw);
   } catch (e) {
-    db = seedDB(); saveDB(); return;
+    db = emptyDB(); saveDB(); return;
   }
   db = normalize(db);
+  /* نسخة قديمة كانت ببيانات تجريبية: نمسحها مرة واحدة لو ما تغيّرت.
+     لو الزبون زاد أو عدّل أي شي، بنحتفظ بكل شي ونشيل العلامة بس. */
+  if (db.sample === true) {
+    if (sameAsDemoSeed(db)) {
+      var shop = db.shop;
+      db = emptyDB();
+      db.shop = shop;
+    } else {
+      delete db.sample;
+    }
+    saveDB();
+  }
+}
+
+/* بصمة البيانات التجريبية القديمة: نقارن بيها عشان نعرف إذا الزبون لمسها */
+function seedSignature(d) {
+  return JSON.stringify({
+    p: (d.products || []).map(function (p) { return [p.id, p.name, p.unit, p.buy, p.sell, p.qty, p.min, !!p.share, !!p.gas, p.available !== false]; }),
+    s: (d.sales || []).map(function (x) { return [x.id, x.no, x.pay, x.total, x.cost, (x.items || []).map(function (i) { return [i.id, i.qty, i.sell]; })]; }),
+    c: (d.customers || []).map(function (c) { return [c.id, c.name, c.phone]; }),
+    e: (d.entries || []).map(function (e) { return [e.id, e.type, e.amount, e.customerId, e.note || '']; }),
+    o: (d.orders || []).map(function (o) { return [o.id, o.productId, o.qty, o.status, o.note || '']; })
+  });
+}
+function sameAsDemoSeed(d) {
+  try { return seedSignature(d) === seedSignature(demoSeed()); } catch (e) { return false; }
 }
 
 function saveDB() {
@@ -111,7 +137,7 @@ function normalize(d) {
   return d;
 }
 
-function seedDB() {
+function demoSeed() {
   var now = new Date();
   var t = now.getTime();
   function at(dayOffset, h, m) {
@@ -357,9 +383,14 @@ function viewHome() {
     h += '</section>';
   }
 
-  if (db.sample) {
-    h += '<div class="banner">' + icon('alert') +
-      '<div><b>بيانات تجريبية</b>الأصناف والمبيعات والديون هنا للعرض فقط. تقدر تمسحها من التقارير ← البيانات التجريبية، وتبدأ بدكانك.</div></div>';
+  if (!db.products.length) {
+    h += '<section class="firstrun">';
+    h += '<span class="fr-ic">' + icon('box') + '</span>';
+    h += '<h2>دكانك لسه فاضي</h2>';
+    h += '<p>أضف أول صنف بالاسم وسعر الشراء والبيع، وبعدها تقدر تسجّل مبيعاتك وتطبع الفواتير.</p>';
+    h += '<button class="btn btn-primary btn-block" data-act="new-product">' + icon('plus') + 'أضف أول صنف</button>';
+    h += '<button class="btn btn-ghost btn-block" data-act="import">' + icon('upload') + 'أو استعيد نسخة احتياطية</button>';
+    h += '</section>';
   }
 
   /* low stock */
@@ -377,6 +408,7 @@ function viewHome() {
   }
 
   /* recent sales */
+  if (db.products.length || recent.length) {
   h += '<div class="h-sec"><span>آخر المبيعات</span><button data-act="go-reports">التقرير</button></div>';
   if (!recent.length) {
     h += '<div class="card empty">' + icon('cart') + 'ما في مبيعات بعد. ابدأ من زر «بيع سريع».</div>';
@@ -391,6 +423,7 @@ function viewHome() {
       h += '</button>';
     });
     h += '</div>';
+  }
   }
 
   return h;
@@ -439,7 +472,9 @@ function filteredProducts() {
 function productsListHTML() {
   var list = filteredProducts();
   if (!list.length) {
-    return '<div class="card empty">' + icon('box') + 'ما في صنف بهذا الاسم.<br>تقدر تضيفه من زر «صنف جديد».</div>';
+    return '<div class="card empty">' + icon('box') + (db.products.length
+      ? 'ما في صنف بهذا الاسم.<br>تقدر تضيفه من زر «صنف جديد».'
+      : 'ما في أصناف بعد.<br>ابدأ بإضافة أول صنف في دكانك.') + '</div>';
   }
   var h = '<div class="card list">';
   list.forEach(function (p) {
@@ -472,7 +507,11 @@ function sellGridHTML() {
   var q = normAr(ui.sellQ);
   var list = db.products.filter(function (p) { return !q || normAr(p.name).indexOf(q) >= 0; });
   list.sort(function (a, b) { return (b.share ? 1 : 0) - (a.share ? 1 : 0) || a.name.localeCompare(b.name, 'ar'); });
-  if (!list.length) return '<div class="card empty">' + icon('box') + 'ما في صنف بهذا الاسم.</div>';
+  if (!list.length) {
+    return '<div class="card empty">' + icon('box') + (db.products.length
+      ? 'ما في صنف بهذا الاسم.'
+      : 'ما في أصناف بعد.<br>أضف أول صنف من تبويب «الأصناف».') + '</div>';
+  }
   var h = '<div class="sell-grid">';
   list.forEach(function (p) {
     var s = stockState(p);
@@ -719,17 +758,6 @@ function viewReports() {
   h += '<button class="list-row" data-act="import"><span class="thumb amber">' + icon('upload') + '</span><span class="grow"><span class="t">استعادة من ملف</span><span class="s">يرجّع كل البيانات من نسخة سابقة</span></span><svg class="chev"><use href="#i-chev"/></svg></button>';
   h += '<button class="list-row" data-act="settings"><span class="thumb">' + icon('gear') + '</span><span class="grow"><span class="t">إعدادات الدكان</span><span class="s">اسم الدكان والهاتف للفاتورة</span></span><svg class="chev"><use href="#i-chev"/></svg></button>';
   h += '</div>';
-
-  if (db.sample) {
-    h += '<div class="sample-box"><h3>بيانات تجريبية</h3>' +
-      '<p>الأصناف والمبيعات والديون اللي في التطبيق الآن للعرض فقط. لما تبدأ بدكانك، امسحها كلها وابدأ من الصفر.</p>' +
-      '<button class="btn btn-danger btn-block btn-sm" data-act="clear-sample">مسح البيانات التجريبية والبدء من جديد</button></div>';
-  } else {
-    h += '<div class="sample-box"><h3>تجربة التطبيق</h3>' +
-      '<p>تقدر ترجّع البيانات التجريبية للعرض، أو تمسح كل شي وتبدأ من جديد. خُد نسخة احتياطية قبل أي مسح.</p>' +
-      '<button class="btn btn-quiet btn-block btn-sm" data-act="load-sample">تحميل بيانات تجريبية</button>' +
-      '<button class="btn btn-danger btn-block btn-sm" style="margin-top:8px" data-act="wipe-all">مسح كل البيانات</button></div>';
-  }
 
   h += '<div class="foot">كل البيانات محفوظة على هذا الجهاز فقط.</div>';
   return h;
@@ -1383,18 +1411,6 @@ document.addEventListener('click', function (e) {
     case 'export': exportBackup(); break;
     case 'import': pickImportFile(); break;
     case 'do-import': doImport(); break;
-    case 'clear-sample':
-      confirmSheet('مسح البيانات التجريبية', 'كل الأصناف والمبيعات والديون التجريبية تنمسح، وتبدأ بدكانك من الصفر. تحب تصدّر نسخة احتياطية أول؟',
-        'امسح وابدأ من جديد', function () { db = emptyDB(); saveDB(); cart = {}; render(); toast('تم المسح. ابدأ بإضافة أصنافك.', 'ok'); });
-      break;
-    case 'load-sample':
-      confirmSheet('تحميل بيانات تجريبية', 'البيانات الحالية تنمسح وتتبدل ببيانات تجريبية للعرض.', 'حمّل البيانات التجريبية',
-        function () { db = seedDB(); saveDB(); cart = {}; render(); toast('تم تحميل البيانات التجريبية', 'ok'); });
-      break;
-    case 'wipe-all':
-      confirmSheet('مسح كل البيانات', 'ينمسح كل شي: الأصناف، المبيعات، الديون والطلبات. ما في رجعة بعد المسح.', 'امسح كل شي',
-        function () { db = emptyDB(); saveDB(); cart = {}; render(); toast('تم مسح كل البيانات', 'ok'); });
-      break;
   }
 });
 
@@ -1609,13 +1625,9 @@ function emptyDB() {
   return normalize({
     version: 2,
     sample: false,
-    shop: { name: db.shop.name || 'دكاني', phone: db.shop.phone || '' },
-    settings: { gasId: 'p-gas', lowStockDefault: 5 },
-    products: [{
-      id: 'p-gas', name: 'أسطوانة غاز', unit: 'أسطوانة', buy: 0, sell: 0, qty: 0, min: 2,
-      share: true, gas: true, available: true, createdAt: Date.now()
-    }],
-    customers: [], sales: [], entries: [], orders: [], seq: { sale: 1 }
+    shop: { name: (db && db.shop && db.shop.name) || 'دكاني', phone: (db && db.shop && db.shop.phone) || '' },
+    settings: { gasId: '', lowStockDefault: 5 },
+    products: [], customers: [], sales: [], entries: [], orders: [], seq: { sale: 1 }
   });
 }
 
@@ -1654,7 +1666,7 @@ function doImport() {
   var d = window.__pendingImport;
   if (!d) return;
   db = normalize(d);
-  db.sample = false;
+  delete db.sample;
   saveDB();
   window.__pendingImport = null;
   cart = {};
