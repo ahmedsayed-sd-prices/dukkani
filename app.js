@@ -1180,9 +1180,18 @@ function doPrint(kind, id, size) {
     window.removeEventListener('afterprint', cleanup);
   };
   window.addEventListener('afterprint', cleanup);
+  /* داخل تطبيق الأندرويد (WebView) ما في window.print، فالتطبيق يوفّر جسر اسمه AndroidPrint.
+     في المتصفح العادي نرجع لـ window.print. */
+  var bridge = window.AndroidPrint;
+  var hasBridge = !!(bridge && typeof bridge.print === 'function');
   setTimeout(function () {
-    try { window.print(); } catch (e) { toast('الطباعة ما اشتغلت من هذا المتصفح.', 'err'); }
-    setTimeout(cleanup, 1500);
+    try {
+      if (hasBridge) bridge.print();
+      else window.print();
+    } catch (e) {
+      try { window.print(); } catch (e2) { toast('الطباعة ما اشتغلت من هذا المتصفح.', 'err'); }
+    }
+    setTimeout(cleanup, hasBridge ? 4000 : 1500);
   }, 60);
 }
 
