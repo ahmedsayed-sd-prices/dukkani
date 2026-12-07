@@ -92,6 +92,7 @@ function icon(id, cls) {
 
 /* ---------------- store ---------------- */
 
+var DEFAULT_SHOP = { name: 'السوق الصغير للتوفير', phone: '0123577469' };
 var db = null;
 var cart = {};              // productId -> qty (session only)
 var ui = { q: '', filter: 'all', sellQ: '', debtTab: 'debts', debtQ: '', pay: 'cash', creditCustomer: '',
@@ -127,6 +128,10 @@ function loadDB() {
   /* بيانات النسخة القديمة: تنتقل بس لو الدكان الجديد فاضي.
      لو فيه بيانات، القديمة تتحفظ جانباً وما ينلمس شي. */
   adoptLegacyIfAny();
+  /* اسم الدكان الافتراضي الجديد + رقم الهاتف (مرة واحدة، ولو المستخدم ما غيّرهاش) */
+  if (!db.shop) db.shop = {};
+  if (!db.shop.name || db.shop.name === 'دكاني' || db.shop.name === 'دكان النيل') db.shop.name = DEFAULT_SHOP.name;
+  if (db.shop.phone === undefined || db.shop.phone === null) db.shop.phone = DEFAULT_SHOP.phone;
   (db.customers || []).forEach(function (c) { if (!c.code) c.code = nextCustomerCode(); });
   saveDB();
 }
@@ -270,6 +275,16 @@ function adoptLegacyIfAny() {
   /* الجديد فيه بيانات: نحفظ القديم جانباً، وما نستبدل ولا ندمج من غير ما نوري المستخدم */
   try { localStorage.setItem(KEPT_KEY, JSON.stringify(leg)); } catch (e) {}
   window.__legacyKept = true;
+}
+
+/* رقم واتساب بالصيغة الدولية: 0123577469 -> 249123577469 */
+function waNumber(raw) {
+  var d = String(raw || '').replace(/\D/g, '');
+  if (!d) return '';
+  if (d.indexOf('00') === 0) d = d.slice(2);
+  if (d.charAt(0) === '0') d = '249' + d.slice(1);
+  else if (d.length <= 9 && d.indexOf('249') !== 0) d = '249' + d;
+  return d;
 }
 
 /* كود العميل: قصير وثابت، بيتطبع على بطاقة الولاء والماسح بيلاقيه في شاشة البيع */
@@ -1550,8 +1565,13 @@ function viewCustomer(id) {
   h += '<button class="back-btn" data-act="back" aria-label="رجوع">' + icon('back') + '</button>';
   h += '<div style="flex:1;min-width:0"><h1>' + esc(c.name) + '</h1><div class="s">' +
     (c.phone ? '<span class="ltr">' + esc(c.phone) + '</span>' : 'بدون رقم') + '</div></div>';
-  if (c.phone) h += '<a class="back-btn" href="tel:' + esc(c.phone) + '" aria-label="اتصال">' + icon('phone') + '</a>';
-  h += '<button class="back-btn" data-act="edit-cust" data-id="' + c.id + '" aria-label="تعديل">' + icon('edit') + '</button>';
+  var wa = c.phone ? waNumber(c.phone) : '';
+  if (c.phone) {
+    h += '<a class="act-btn' + (wa ? '' : ' is-off') + '" href="' + (wa ? 'https://wa.me/' + wa : '#') + '"' +
+      (wa ? ' target="_blank" rel="noopener"' : ' aria-disabled="true" onclick="return false"') +
+      ' aria-label="واتساب">' + icon('wa') + '</a>';
+    h += '<a class="act-btn" href="tel:' + esc(c.phone) + '" aria-label="اتصال">' + icon('phone') + '</a>';
+  }
   h += '</div>';
   if (c.notes || c.email) {
     h += '<div class="card" style="margin-top:10px;padding:2px 14px">';
@@ -1564,13 +1584,9 @@ function viewCustomer(id) {
     '<div class="big' + (bal > 0 ? ' red' : '') + '">' + money0(Math.abs(bal)) + '</div>' +
     '<div class="sub">' + (bal > 0 ? 'دين مستحق' : (bal < 0 ? 'دفع زيادة' : 'مسدد بالكامل')) + '</div></div>';
 
-  if (bal > 0) {
-    h += '<button class="btn btn-primary btn-block" style="margin-top:12px" data-act="pay-debt" data-id="' + c.id + '">' +
-      icon('cash') + 'سجّل سداد (كامل أو جزء) ' + money0(bal) + '</button>';
-  }
   h += '<div class="row-3" style="margin-top:10px">';
   h += '<button class="btn btn-sm btn-quiet" data-act="add-charge" data-id="' + c.id + '">' + icon('plus') + 'دين</button>';
-  h += '<button class="btn btn-sm btn-quiet" data-act="pay-debt" data-id="' + c.id + '">' + icon('cash') + 'سداد</button>';
+  h += '<button class="btn btn-sm ' + (bal > 0 ? 'btn-primary' : 'btn-quiet') + '" data-act="pay-debt" data-id="' + c.id + '">' + icon('cash') + 'سداد</button>';
   h += '<button class="btn btn-sm btn-quiet" data-act="print-statement" data-id="' + c.id + '">' + icon('print') + 'كشف</button>';
   h += '</div>';
   if (c.phone) {
@@ -1610,8 +1626,6 @@ function viewCustomer(id) {
     });
     h += '</div>';
   }
-
-  h += '<button class="btn btn-primary btn-block" style="margin-top:16px" data-act="add-charge" data-id="' + c.id + '">' + icon('plus') + 'إضافة دين جديد</button>';
 
   h += '<div class="h-sec"><span>خيارات</span></div>';
   h += '<div class="card list">';
@@ -2932,7 +2946,7 @@ function receiptHTML(saleId, size) {
     h += '<div class="d-line"><span>الباقي</span><span>' + num(s.change || 0) + '</span></div>';
   }
   h += '<hr><div class="d-thanks">شكراً لزيارتكم</div>';
-  h += '<div class="d-foot">دكاني — إدارة الدكان</div>';
+  h += '<div class="d-foot">' + (db.shop.name ? '' : '') + '</div>';
   h += '</div>';
   return h;
 }
@@ -3850,7 +3864,7 @@ function emptyDB() {
   return normalize({
     version: 2,
     sample: false,
-    shop: { name: (db && db.shop && db.shop.name) || 'دكاني', phone: (db && db.shop && db.shop.phone) || '' },
+    shop: { name: (db && db.shop && db.shop.name) || DEFAULT_SHOP.name, phone: (db && db.shop && db.shop.phone) || DEFAULT_SHOP.phone },
     settings: { gasId: '', lowStockDefault: 5 },
     products: [], customers: [], sales: [], entries: [], orders: [], seq: { sale: 1 }
   });
