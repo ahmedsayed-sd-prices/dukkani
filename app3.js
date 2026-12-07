@@ -100,6 +100,7 @@ function receiptSheet(saleId) {
   h += '<p class="muted" style="font-size:13.5px;text-align:center">فاتورة رقم ' + s.no + ' · ' + arTime(s.ts) + '</p>';
   h += '<button class="btn btn-primary btn-block" data-act="print-receipt" data-id="' + s.id + '">' + icon('print') + 'طباعة الإيصال</button>';
   h += '<button class="btn btn-block" data-act="wa-image" data-id="' + s.id + '">' + icon('share') + 'إرسال الفاتورة كصورة (واتساب)</button>';
+  h += '<button class="btn btn-quiet btn-block" data-act="copy-receipt" data-id="' + s.id + '">' + icon('copy') + 'نسخ نص الفاتورة</button>';
   h += '<button class="btn btn-block" data-act="wa-invoice" data-id="' + s.id + '">' + icon('wa') +
     (cust && cust.phone ? 'إرسال الفاتورة لـ ' + esc(cust.name) : 'إرسال الفاتورة واتساب') + '</button>';
   h += '<button class="btn btn-block" data-act="close-sheet">تم</button>';
@@ -622,6 +623,7 @@ document.addEventListener('click', function (e) {
     case 'new-product': productFormSheet(); break;
     case 'edit-product': productFormSheet(id); break;
     case 'filter': ui.filter = val; render(); break;
+    case 'prod-sort': ui.psort = t.dataset.val || 'name'; render(); break;
     case 'clear-q': ui.q = ''; render(); break;
     case 'save-product': window.__saveAgain = t.dataset.again === '1'; saveProduct(id); break;
     case 'delete-product': {
@@ -689,6 +691,25 @@ document.addEventListener('click', function (e) {
     case 'wa-invoice': sendInvoiceWA(id); break;
     case 'confirm-sale': confirmSale(); break;
     case 'open-sale': receiptSheet(id); break;
+    case 'copy-receipt': {
+      var __s = saleById(id);
+      if (__s) { copyText(invoiceShortText(__s)); toast('نسخنا نص الفاتورة', 'ok'); }
+      break;
+    }
+    case 'quick-restock': {
+      var __p = productById(id);
+      if (__p) {
+        __p.qty = (Number(__p.qty) || 0) + 10;
+        saveDB(); render(); toast('زدنا 10 ' + (__p.unit || '') + ' لـ ' + __p.name, 'ok');
+      }
+      break;
+    }
+    case 'req-deliver': setRequestStatus(id, 'delivered'); requestsSheet(); break;
+    case 'req-del': {
+      db.requests = (db.requests || []).filter(function (r) { return r.id !== id; });
+      saveDB(); render(); requestsSheet(); toast('حذفنا الطلب', 'ok');
+      break;
+    }
 
     /* print */
     case 'print-receipt': printSheet('receipt', id); break;
@@ -1497,3 +1518,4 @@ function boot() {
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
 else boot();
+/* نهاية الملف — علامة سطر أخير ثابتة عشان المحررات ما تعيدش التنسيق */
