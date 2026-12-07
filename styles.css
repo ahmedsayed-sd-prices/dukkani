@@ -609,7 +609,7 @@ main {
 
 #sheet-root { position: fixed; inset: 0; z-index: 60; display: none; }
 #sheet-root.open { display: block; }
-.backdrop { position: absolute; inset: 0; background: rgba(20, 19, 14, .45); backdrop-filter: blur(2px); }
+.backdrop { position: absolute; inset: 0; background: rgba(20, 19, 14, .45); }
 .sheet {
   position: absolute;
   inset-inline: 0;
@@ -621,10 +621,10 @@ main {
   overflow-y: auto;
   max-width: 560px;
   margin-inline: auto;
-  animation: sheet-in .22s ease-out;
-  box-shadow: 0 -10px 40px rgba(0, 0, 0, .25);
+  animation: none;
+  overscroll-behavior: contain;
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, .18);
 }
-@keyframes sheet-in { from { transform: translateY(24px); opacity: .6; } to { transform: none; opacity: 1; } }
 .sheet-grip { width: 42px; height: 4px; border-radius: 99px; background: #d8d3c6; margin: 6px auto 12px; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .sheet-head h2 { font-size: 19px; font-weight: 800; }
@@ -1432,6 +1432,10 @@ main { padding: 18px 16px calc(var(--tab-h) + 34px); }
 
 /* ما في أنيميشن لما الشيت يتحدّث وهو مفتوح — عشان الشاشة ما ترجفش */
 .sheet.no-anim { animation: none; }
+/* مكان الباركود محجوز قبل ما يتـرسم عشان الكارت ما يقفزش */
+.bc-holder { position: relative; height: 72px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.bc-holder svg { position: absolute; inset: 0; margin: auto; max-height: 68px; visibility: hidden; }
+.bc-holder.ready svg { visibility: visible; }
 
 /* شاشة التقارير: رقم كبير وأربع بطاقات صغيرة */
 .rep-hero { background: var(--navy); color: #fff; border-radius: 20px; padding: 18px 18px 16px; margin-bottom: 12px; }
