@@ -6,7 +6,17 @@
 <title>دكاني — إدارة الدكان</title>
 <meta name="description" content="تطبيق لإدارة الدكان: أصناف وأسعار، بيع سريع، ديون العملاء، طلبات الغاز وتقرير يومي. يعمل بدون إنترنت.">
 <meta name="theme-color" content="#1B2540">
-<meta name="dukkani-assets" content="8e3bbb524d4a4ef20416fdb4ffb5b3c4286d7306720de863c81a14e3dea15052">
+<script>
+/* كود الدكان: ?c=code أو /c/code/ — كل كود له مساحة تخزين لوحده */
+(function () {
+  try {
+    var m = /\/c\/([A-Za-z0-9_-]{2,32})\/?/.exec(location.pathname || '');
+    var q = /[?&]c=([A-Za-z0-9_-]{2,32})/.exec(location.search || '');
+    window.__DUKKANI_CODE__ = (q && q[1]) || (m && m[1]) || '';
+  } catch (e) { window.__DUKKANI_CODE__ = ''; }
+})();
+</script>
+<meta name="dukkani-assets" content="042325b99a6656d2872f192b2f3ac852e9afddb286e0760116af240a46f1979e">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="دكاني">
 <link rel="manifest" href="manifest.webmanifest">
@@ -14,7 +24,7 @@
   <link rel="apple-touch-icon" href="icon-192.png">
 
 <link rel="stylesheet" href="fonts.css">
-<link rel="stylesheet" href="styles.css?v=21">
+<link rel="stylesheet" href="styles.css?v=23">
 </head>
 <body>
 
@@ -145,6 +155,6 @@
 <div id="sheet-root"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=21"></script>
+<script src="app.js?v=24"></script>
 </body>
 </html>
