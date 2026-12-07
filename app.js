@@ -1946,7 +1946,7 @@ function loyaltyCardSheet(cid) {
   h += '<div class="card" style="padding:16px;text-align:center">' +
     '<div style="font-size:15px;font-weight:800;margin-bottom:6px">' + esc(db.shop.name || 'دكاني') + '</div>' +
     '<div class="muted" style="font-size:13px;margin-bottom:10px">' + esc(c.name) + ' · ' + num(c.points || 0) + ' نقطة</div>' +
-    '<svg id="loyalty-barcode"></svg>' +
+    '<div class="bc-holder"><svg id="loyalty-barcode"></svg></div>' +
     '<div dir="ltr" class="iso" style="font-size:13px;margin-top:6px">' + esc(c.code) + '</div></div>';
   h += '<p class="muted" style="font-size:13px;text-align:center">امسح الباركود من شاشة البيع عشان تفتح حساب العميل على طول.</p>';
   h += '<button class="btn btn-quiet btn-block" data-act="close-sheet">إغلاق</button></div>';
@@ -1954,6 +1954,8 @@ function loyaltyCardSheet(cid) {
   loadLib('barcode.js', function () {
     try {
       JsBarcode('#loyalty-barcode', c.code, { format: 'CODE128', displayValue: false, height: 60, width: 2, margin: 4 });
+      var hd = document.querySelector('.bc-holder');
+      if (hd) hd.classList.add('ready');
     } catch (e) { toast('ما قدرنا نرسم الباركود', 'err'); }
   });
 }
@@ -2168,15 +2170,41 @@ function sheetSnapshot() {
   return clone.innerHTML;
 }
 
+/* قفل التمرير بدون أي تغيير في layout الصفحة (مفيش overflow ولا position:fixed على body) */
+var scrollLockOn = false;
+function sheetScrollGuard(e) {
+  var t = e.target;
+  while (t && t.nodeType === 1 && t !== document.body) {
+    if (t.classList && t.classList.contains('sheet')) {
+      if (t.scrollHeight > t.clientHeight + 1) return; /* الشيت نفسه بيتسكرول عادي */
+      break;
+    }
+    t = t.parentNode;
+  }
+  if (e.cancelable) e.preventDefault();
+}
+function lockSheetScroll() {
+  if (scrollLockOn) return;
+  scrollLockOn = true;
+  document.addEventListener('touchmove', sheetScrollGuard, { passive: false });
+  document.addEventListener('wheel', sheetScrollGuard, { passive: false });
+}
+function unlockSheetScroll() {
+  if (!scrollLockOn) return;
+  scrollLockOn = false;
+  document.removeEventListener('touchmove', sheetScrollGuard, { passive: false });
+  document.removeEventListener('wheel', sheetScrollGuard, { passive: false });
+}
+
 function mountSheet(inner) {
-  var already = sheetRoot.classList.contains('open');
+  var wasOpen = sheetRoot.classList.contains('open');
   sheetRoot.innerHTML = '<div class="backdrop" data-act="close-sheet"></div>' +
-    '<div class="sheet' + (already ? ' no-anim' : '') + '" role="dialog" aria-modal="true">' +
+    '<div class="sheet" role="dialog" aria-modal="true">' +
     '<div class="sheet-grip"></div>' + inner + '</div>';
-  sheetRoot.classList.add('open');
-  document.body.style.overflow = 'hidden';
-  var f = sheetRoot.querySelector('input:not([type=hidden]),select');
-  if (f && f.dataset.focus !== 'no') setTimeout(function () { try { f.focus(); } catch (e) {} }, 60);
+  if (!wasOpen) {
+    sheetRoot.classList.add('open');
+    lockSheetScroll();
+  }
 }
 
 /* opts.window = نافذة جديدة فوق اللي مفتوحة (الرجوع يقفلها هي بس ويرجّع اللي تحتها) */
@@ -2197,7 +2225,7 @@ function closeSheetDom() {
   sheetRoot = sheetRoot || document.getElementById('sheet-root');
   sheetRoot.classList.remove('open');
   sheetRoot.innerHTML = '';
-  document.body.style.overflow = '';
+  unlockSheetScroll();
   sheetStack = [];
 }
 
