@@ -473,10 +473,44 @@ function markTabs() {
   });
 }
 
+var histConsume = 0;   /* خطوات تاريخ منتظر إسقاطها بعد إغلاق شيت */
+var histNav = null;    /* تنقّل مؤجّل لحد ما الخطوة تتسقط */
+var histDefer = null;  /* شيت مؤجّل يفتح بعد ما الخطوة تتسقط */
+var histTimer = null;
+var prevRoute = 'home';
+
 function go(name, param) {
+  if (histConsume) { histNav = [name, param]; return; }
+  applyGo(name, param);
+}
+
+function applyGo(name, param) {
   var h = '#/' + name + (param ? '/' + param : '');
+  if (route.name !== name) prevRoute = route.name;
   if (location.hash === h) { route = { name: name, param: param || '' }; render(); }
   else location.hash = h;
+}
+
+function armHistTimer() {
+  clearTimeout(histTimer);
+  histTimer = setTimeout(function () {
+    if (histConsume) { histConsume = 0; drainHist(); }
+  }, 700);
+}
+
+function drainHist() {
+  if (histDefer) { var d = histDefer; histDefer = null; openSheet(d.html, d.opts); return; }
+  if (histNav) { var n = histNav; histNav = null; applyGo(n[0], n[1]); }
+}
+
+/* زر الرجوع: لو في شيت مفتوح يقفل الشيت بس، وإلا يطلع خطوة في التطبيق،
+   وفي الرئيسية يرجّع 'root' للغلاف عشان يخرج من التطبيق */
+function appBack() {
+  if (sheetIsOpen()) { closeSheet(); return 'sheet'; }
+  if (route.name === 'home') return 'root';
+  if (route.name === 'customer') { go(prevRoute === 'home' ? 'home' : 'debts'); return 'screen'; }
+  go('home');
+  return 'screen';
 }
 
 function parseHash() {
@@ -1049,9 +1083,38 @@ function viewReports() {
 /* ---------------- sheets ---------------- */
 
 var sheetRoot = null;
+var sheetHist = 0;    /* عدد خطوات التاريخ المحجوزة للنوافذ المفتوحة */
+var sheetStack = [];  /* النوافذ اللي تحت النافذة العليا */
 
-function openSheet(inner) {
+function sheetIsOpen() {
   sheetRoot = sheetRoot || document.getElementById('sheet-root');
+  return !!(sheetRoot && sheetRoot.classList.contains('open'));
+}
+
+/* صورة من النافذة الحالية بقيم الحقول زي ما هي، عشان الرجوع يرجّعها كما كانت */
+function sheetSnapshot() {
+  var el = sheetRoot.querySelector('.sheet');
+  if (!el) return null;
+  var clone = el.cloneNode(true);
+  var grip = clone.querySelector('.sheet-grip');
+  if (grip) grip.parentNode.removeChild(grip);
+  var src = el.querySelectorAll('input,select,textarea');
+  var dst = clone.querySelectorAll('input,select,textarea');
+  for (var i = 0; i < src.length && i < dst.length; i++) {
+    var a = src[i], b = dst[i];
+    if (a.tagName === 'SELECT') {
+      for (var k = 0; k < b.options.length; k++) b.options[k].selected = a.options[k] ? a.options[k].selected : false;
+    } else if (a.tagName === 'TEXTAREA') {
+      b.textContent = a.value;
+    } else {
+      b.setAttribute('value', a.value);
+      if (a.checked) b.setAttribute('checked', 'checked'); else b.removeAttribute('checked');
+    }
+  }
+  return clone.innerHTML;
+}
+
+function mountSheet(inner) {
   sheetRoot.innerHTML = '<div class="backdrop" data-act="close-sheet"></div>' +
     '<div class="sheet" role="dialog" aria-modal="true">' +
     '<div class="sheet-grip"></div>' + inner + '</div>';
@@ -1061,11 +1124,49 @@ function openSheet(inner) {
   if (f && f.dataset.focus !== 'no') setTimeout(function () { try { f.focus(); } catch (e) {} }, 60);
 }
 
-function closeSheet() {
+/* opts.window = نافذة جديدة فوق اللي مفتوحة (الرجوع يقفلها هي بس ويرجّع اللي تحتها) */
+function openSheet(inner, opts) {
+  if (histConsume) { histDefer = { html: inner, opts: opts }; return; }
+  sheetRoot = sheetRoot || document.getElementById('sheet-root');
+  var wasOpen = sheetIsOpen();
+  if (wasOpen && opts && opts.window) sheetStack.push(sheetSnapshot());
+  else if (!wasOpen) sheetStack = [];
+  mountSheet(inner);
+  if (!wasOpen || (opts && opts.window)) {
+    try { history.pushState({ dukkani: 'sheet' }, ''); sheetHist++; } catch (e) {}
+  }
+}
+
+function closeSheetDom() {
   sheetRoot = sheetRoot || document.getElementById('sheet-root');
   sheetRoot.classList.remove('open');
   sheetRoot.innerHTML = '';
   document.body.style.overflow = '';
+  sheetStack = [];
+}
+
+/* إغلاق كل النوافذ (بعد الحفظ أو الإلغاء) */
+function closeSheet() {
+  if (!sheetIsOpen()) { sheetHist = 0; sheetStack = []; return; }
+  var n = sheetHist;
+  sheetHist = 0;
+  closeSheetDom();
+  if (n) {
+    histConsume += n;
+    try { history.go(-n); armHistTimer(); } catch (e) { histConsume = 0; }
+  }
+}
+
+/* الرجوع: يقفل النافذة العليا بس ويرجّع اللي تحتها */
+function popSheet() {
+  if (sheetStack.length) {
+    var html = sheetStack.pop();
+    sheetHist = Math.max(0, sheetHist - 1);
+    mountSheet(html);
+    return;
+  }
+  sheetHist = 0;
+  closeSheetDom();
 }
 
 function sheetHead(title) {
@@ -1113,7 +1214,7 @@ function productFormSheet(id) {
   if (isNew) h += '<button class="btn btn-quiet btn-block" data-act="save-product" data-id="" data-again="1">' + icon('plus') + 'حفظ وأضف صنف ثاني</button>';
   if (!isNew) h += '<button class="btn btn-block" style="color:var(--red)" data-act="delete-product" data-id="' + id + '">' + icon('trash') + 'حذف الصنف</button>';
   h += '</div></div>';
-  openSheet(h);
+  openSheet(h, { window: true });
 }
 
 /* ---- gas price ---- */
@@ -1231,7 +1332,7 @@ function customerPickerSheet() {
     h += '<button class="btn btn-block" style="color:var(--red)" data-act="clear-cust">' + icon('x') + 'شيل العميل من الفاتورة</button>';
   }
   h += '</div>';
-  openSheet(h);
+  openSheet(h, { window: true });
 }
 
 function pickCustListHTML(raw) {
@@ -1274,7 +1375,7 @@ function paymentSheet(customerId) {
   h += '<div class="sheet-actions">' +
     '<button class="btn btn-primary btn-block" data-act="save-payment" data-id="' + c.id + '">' + icon('check') + 'سجّل السداد</button>' +
     '<button class="btn btn-block" data-act="close-sheet">إلغاء</button></div>';
-  openSheet(h);
+  openSheet(h, { window: true });
 }
 
 function payLeftHTML(bal) {
@@ -1851,7 +1952,7 @@ document.addEventListener('click', function (e) {
     case 'go-reports': go('reports'); break;
     case 'go-products-low': ui.filter = 'low'; go('products'); break;
     case 'open-customer': go('customer', id); break;
-    case 'back': if (history.length > 1) history.back(); else go('debts'); break;
+    case 'back': appBack(); break;
     case 'close-sheet': closeSheet(); break;
     case 'confirm-yes': {
       var cb = confirmCb; confirmCb = null; closeSheet();
@@ -1966,12 +2067,15 @@ document.addEventListener('click', function (e) {
 
     /* v18: بحث الرئيسية، عميل الفاتورة، الباقي، السداد، السعر السريع، الأيام */
     case 'clear-hq': ui.hq = ''; render(); break;
-    case 'pick-customer': customerPickerSheet(); break;
+    case 'pick-customer': ui.pickOver = document.getElementById('i-paid') ? 'checkout' : ''; customerPickerSheet(); break;
     case 'choose-cust': {
       ui.custForSale = id;
       var pickedC = customerById(id);
+      var overCheckout = ui.pickOver === 'checkout';
+      ui.pickOver = '';
       closeSheet();
       render();
+      if (overCheckout && cartLines().length) checkoutSheet();
       toast('الفاتورة على اسم ' + (pickedC ? pickedC.name : ''), 'ok');
       break;
     }
@@ -1982,8 +2086,11 @@ document.addEventListener('click', function (e) {
       var newCid = findOrCreateCustomer(ncName);
       saveDB();
       ui.custForSale = newCid;
+      var overCheckout2 = ui.pickOver === 'checkout';
+      ui.pickOver = '';
       closeSheet();
       render();
+      if (overCheckout2 && cartLines().length) checkoutSheet();
       toast('تمت إضافة ' + ncName + ' للفاتورة', 'ok');
       break;
     }
@@ -2452,7 +2559,24 @@ function boot() {
   parseHash();
   render();
   if (window.__migrated) { window.__migrated = false; toast('تم نقل بيانات دكانك القديمة', 'ok'); }
-  window.addEventListener('hashchange', function () { parseHash(); render(); });
+  window.addEventListener('hashchange', function () {
+    if (sheetIsOpen()) { closeSheetDom(); sheetHist = 0; }
+    parseHash(); render();
+  });
+  window.addEventListener('popstate', function () {
+    if (histConsume) {
+      histConsume = 0;
+      clearTimeout(histTimer);
+      drainHist();
+      return;
+    }
+    if (sheetIsOpen()) { popSheet(); return; }
+    parseHash(); render();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && sheetIsOpen()) { closeSheet(); }
+  });
+  window.dukkaniBack = appBack;
   registerSW();
   window.addEventListener('offline', function () { toast('ما في شبكة — التطبيق شغال عادي'); });
   window.addEventListener('online', function () { toast('رجعت الشبكة', 'ok'); });
