@@ -709,6 +709,13 @@ main {
   justify-content: center;
   pointer-events: none;
 }
+/* والنافذة مفتوحة: التنبيه فوق خالص عشان ما يغطّيش محتوى النافذة (باركود/كود/أزرار) */
+body.sheet-open #toast {
+  top: calc(10px + env(safe-area-inset-top));
+  bottom: auto;
+}
+body.sheet-open .toast-in { animation: toast-in-top .18s ease-out; }
+@keyframes toast-in-top { from { transform: translateY(-8px); opacity: 0; } to { transform: none; opacity: 1; } }
 .toast-in {
   background: #23221c;
   color: #fff;
