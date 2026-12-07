@@ -1,0 +1,25 @@
+name: publish-apk
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reassemble
+        run: |
+          set -e
+          cat apk.part*.b64 | base64 -d > dukkani.apk
+          echo "6f84469509b8f89372b77b7a26e23638593f230038859651f26d1dd958eb5af1  dukkani.apk" | sha256sum -c -
+          ls -l dukkani.apk
+      - name: Commit and clean
+        run: |
+          set -e
+          git config user.name "dukkani-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git rm -q --cached apk.part*.b64 .github/workflows/publish-apk.yml || true
+          rm -f apk.part*.b64 .github/workflows/publish-apk.yml
+          git add dukkani.apk
+          git commit -m "publish dukkani.apk v5"
+          git push
