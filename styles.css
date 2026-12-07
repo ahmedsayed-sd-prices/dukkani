@@ -1810,3 +1810,19 @@ body.user-mode #main { padding-bottom: 96px; }
 .q4-badge { position: absolute; top: -5px; left: 4px; background: #B4553A; color: #fff; font-style: normal;
   font-size: 10.5px; font-weight: 800; min-width: 17px; height: 17px; border-radius: 999px;
   display: flex; align-items: center; justify-content: center; padding: 0 4px; }
+/* v44 */
+.cc-minus { position: absolute; top: 8px; left: 8px; width: 24px; height: 24px; border-radius: 50%;
+  background: rgba(255,255,255,.92); color: var(--navy); font-size: 16px; font-weight: 800; line-height: 1;
+  display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+.cat-card { position: relative; }
+.qty-ctl { display: inline-flex; gap: 6px; margin-top: 4px; }
+.qbtn { width: 30px; height: 30px; border-radius: 10px; border: 1px solid var(--line); background: #fff;
+  font-size: 17px; font-weight: 800; color: var(--navy); line-height: 1; }
+.qbtn:active { background: var(--clay-soft); }
+.sort-row { display: flex; gap: 8px; margin: 0 0 10px; }
+.sort-chip { border: 1px solid var(--line); background: #fff; color: var(--ink); font: inherit; font-size: 12.5px;
+  font-weight: 700; padding: 6px 12px; border-radius: 999px; }
+.sort-chip[aria-pressed='true'] { background: var(--navy); color: #fff; border-color: var(--navy); }
+.restock { display: inline-block; margin-top: 4px; padding: 3px 9px; border-radius: 999px; background: var(--clay-soft);
+  color: var(--clay); font-size: 12px; font-weight: 800; }
+.res-count { font-size: 12.5px; color: var(--muted, #6B7385); margin: 0 0 8px; text-align: right; }
