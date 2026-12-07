@@ -1,5 +1,5 @@
 /* دكاني — إدارة الدكان
-   A.S. Digital Studio — تطبيق يعمل بدون إنترنت، وكل البيانات محفوظة على الجهاز. */
+   تطبيق يعمل بدون إنترنت، وكل البيانات محفوظة على الجهاز. */
 'use strict';
 
 var KEY = 'dukkani.db.v1';
@@ -55,13 +55,6 @@ function normAr(s) {
     .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
     .replace(/ة/g, 'ه').trim();
 }
-function appVersionLabel() {
-  var v = '';
-  try { if (window.AndroidPrint && window.AndroidPrint.appVersion) v = String(window.AndroidPrint.appVersion); } catch (e) {}
-  if (!v) { var m = /[?&]appVer=([0-9A-Za-z._-]+)/.exec(location.search); if (m) v = m[1]; }
-  return v ? 'نسخة التطبيق ' + v : 'نسخة ١.٠';
-}
-
 function isoLtr(v) {
   /* عزل اتجاهي: يخلي الأرقام والهواتف تنقرأ صح داخل نص عربي (واتساب مثلاً) */
   return '\u2066' + String(v) + '\u2069';
@@ -287,6 +280,8 @@ function render() {
   window.scrollTo(0, 0);
   var t = document.getElementById('shopNameTop');
   if (t) t.textContent = db.shop.name || 'دكاني';
+  var sub = document.getElementById('shopSubTop');
+  if (sub) sub.textContent = arDate(Date.now());
   main.classList.toggle('with-cart', route.name === 'sell' && cartLines().length > 0);
 }
 
@@ -325,7 +320,24 @@ function viewHome() {
   var recent = db.sales.slice().sort(function (a, b) { return b.ts - a.ts; }).slice(0, 4);
 
   var h = '';
-  h += '<div class="hello"><div><h1>' + esc(db.shop.name) + '</h1><div class="date">' + arDate(Date.now()) + '</div></div></div>';
+  /* الدرج: مبيعات اليوم في المقدمة */
+  var debtors = db.customers.filter(function (c) { return balanceOf(c.id) > 0; }).length;
+  h += '<section class="counter">';
+  h += '<div class="counter-top"><span class="counter-lbl">مبيعات اليوم</span><span class="counter-pill">' + num(st.count) + ' فاتورة</span></div>';
+  h += '<div class="counter-val"><span class="num">' + num(Math.round(st.total)) + '</span><small>' + CURRENCY + '</small></div>';
+  h += '<div class="counter-row">';
+  h += '<div class="crt"><span>ربح اليوم</span><b class="num">' + num(Math.round(st.profit)) + '</b><i>بعد سعر الشراء</i></div>';
+  h += '<div class="crt"><span>ديون عند الناس</span><b class="num">' + num(Math.round(debts)) + '</b><i>' + num(debtors) + ' عميل</i></div>';
+  h += '<div class="crt"><span>أصناف ناقصة</span><b class="num">' + num(low.length) + '</b><i>' + num(orders.length) + ' طلب معلّق</i></div>';
+  h += '</div></section>';
+
+  /* quick actions */
+  h += '<div class="quick">';
+  h += '<button class="q-main" data-act="go-sell"><span class="qic">' + icon('cart') + '</span>بيع سريع</button>';
+  h += '<button data-act="new-product"><span class="qic">' + icon('plus') + '</span>صنف جديد</button>';
+  h += '<button data-act="new-customer"><span class="qic">' + icon('user') + '</span>عميل جديد</button>';
+  h += '<button data-act="price-list"><span class="qic amber">' + icon('wa') + '</span>الأسعار</button>';
+  h += '</div>';
 
   /* gas card */
   if (gas) {
@@ -334,10 +346,9 @@ function viewHome() {
     h += '<section class="gas-card">';
     h += '<div class="gas-top">';
     h += '<span class="gas-ic">' + icon('flame') + '</span>';
-    h += '<div class="gas-title"><b>' + esc(gas.name) + '</b><span>سعر اليوم</span></div>';
-    h += '<span class="pill ' + pillCls + '">' + stockLabel(gas) + '</span>';
+    h += '<div class="gas-title"><b>' + esc(gas.name) + '</b><span class="pill ' + pillCls + '">' + stockLabel(gas) + '</span></div>';
+    h += '<div class="gas-price num">' + num(gas.sell) + '<small>' + CURRENCY + '</small></div>';
     h += '</div>';
-    h += '<div class="gas-price num">' + num(gas.sell) + ' <small>' + CURRENCY + '</small></div>';
     h += '<div class="gas-actions">';
     h += '<button class="gbtn" data-act="gas-price">' + icon('edit') + 'تغيير السعر</button>';
     h += '<button class="gbtn" data-act="gas-toggle">' + (gas.available === false ? icon('check') + 'رجّعها متوفرة' : icon('x') + 'خلصت') + '</button>';
@@ -345,22 +356,6 @@ function viewHome() {
     h += '</div>';
     h += '</section>';
   }
-
-  /* stats */
-  h += '<div class="stats" style="margin-top:12px">';
-  h += statCard('green', 'cart', 'مبيعات اليوم', money0(st.total), st.count + ' فاتورة');
-  h += statCard('ink', 'chart', 'ربح اليوم', money0(st.profit), 'بعد خصم سعر الشراء');
-  h += statCard('red', 'book', 'ديون عند الناس', money0(debts), db.customers.filter(function (c) { return balanceOf(c.id) > 0; }).length + ' عميل');
-  h += statCard('amber', 'alert', 'أصناف ناقصة', num(low.length), orders.length + ' طلب معلّق');
-  h += '</div>';
-
-  /* quick actions */
-  h += '<div class="quick">';
-  h += '<button data-act="go-sell"><span class="qic">' + icon('cart') + '</span>بيع سريع</button>';
-  h += '<button data-act="new-product"><span class="qic amber">' + icon('plus') + '</span>صنف جديد</button>';
-  h += '<button data-act="new-customer"><span class="qic">' + icon('user') + '</span>عميل جديد</button>';
-  h += '<button data-act="price-list"><span class="qic amber">' + icon('wa') + '</span>الأسعار</button>';
-  h += '</div>';
 
   if (db.sample) {
     h += '<div class="banner">' + icon('alert') +
@@ -398,7 +393,6 @@ function viewHome() {
     h += '</div>';
   }
 
-  h += '<div class="foot">دكاني · ' + appVersionLabel() + '<br><b>A.S. Digital Studio</b></div>';
   return h;
 }
 
@@ -453,8 +447,8 @@ function productsListHTML() {
     h += '<button class="prod-row" data-act="edit-product" data-id="' + p.id + '">';
     h += '<span class="thumb ' + (s === 'ok' ? '' : (s === 'out' ? 'red' : 'amber')) + '">' + icon(p.gas ? 'flame' : 'box') + '</span>';
     h += '<span class="info"><span class="name">' + esc(p.name) + '</span>';
-    h += '<span class="meta">' + esc(p.unit) + ' · شراء ' + num(p.buy) + ' · بيع ' + num(p.sell) + '</span></span>';
-    h += '<span class="price"><span class="p">' + num(p.qty) + '</span><span class="q"><span class="pill ' + (s === 'ok' ? 'ok' : (s === 'out' ? 'out' : 'low')) + '">' + stockLabel(p) + '</span></span></span>';
+    h += '<span class="meta">' + esc(p.unit) + ' · شراء ' + num(p.buy) + '</span></span>';
+    h += '<span class="price"><span class="p">' + num(p.sell) + '<small>' + CURRENCY + '</small></span><span class="q"><span class="pill ' + (s === 'ok' ? 'ok' : (s === 'out' ? 'out' : 'low')) + '">' + stockLabel(p) + '</span></span></span>';
     h += '</button>';
   });
   h += '</div>';
@@ -737,7 +731,7 @@ function viewReports() {
       '<button class="btn btn-danger btn-block btn-sm" style="margin-top:8px" data-act="wipe-all">مسح كل البيانات</button></div>';
   }
 
-  h += '<div class="foot">دكاني · كل البيانات محفوظة على هذا الجهاز فقط<br><b>A.S. Digital Studio</b></div>';
+  h += '<div class="foot">كل البيانات محفوظة على هذا الجهاز فقط.</div>';
   return h;
 }
 /* ---------------- sheets ---------------- */
@@ -990,7 +984,7 @@ function settingsSheet() {
     '<input id="i-shopphone" type="tel" inputmode="tel" value="' + esc(db.shop.phone || '') + '" dir="ltr" placeholder="+249...">' +
     '<span class="hint">يظهر في الإيصال وفي قائمة الواتساب.</span></div>';
   h += '<button class="btn btn-primary btn-block" data-act="save-settings">' + icon('check') + 'حفظ</button>';
-  h += '<p class="muted" style="font-size:12.5px;text-align:center">دكاني · ' + appVersionLabel() + ' — A.S. Digital Studio<br>البيانات محفوظة على هذا الجهاز فقط.</p>';
+  h += '<p class="muted" style="font-size:12.5px;text-align:center">البيانات محفوظة على هذا الجهاز فقط.<br>خد نسخة احتياطية بين فترة وفترة.</p>';
   h += '</div>';
   openSheet(h);
 }
@@ -1164,7 +1158,7 @@ function reportHTML(size) {
     });
     h += '</tbody></table>';
   }
-  h += '<hr><div class="d-foot">دكاني — إدارة الدكان · A.S. Digital Studio</div>';
+  h += '<hr><div class="d-foot">دكاني — إدارة الدكان</div>';
   h += '</div>';
   return h;
 }
