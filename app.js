@@ -950,11 +950,7 @@ function viewHome() {
   var h = '';
   var sh = openShift();
   /* البحث بقى في شاشة الأصناف والعملاء نفسها */
-  var kept = keptLegacy();
-  if (kept) {
-    h += '<button class="legacy-banner" data-act="legacy">' + icon('alert') +
-      '<span><b>في بيانات قديمة محفوظة</b><i>من النسخة السابقة — اضغط للمراجعة</i></span></button>';
-  }
+
 
   /* الدرج: مبيعات اليوم في المقدمة */
   var debtors = db.customers.filter(function (c) { return balanceOf(c.id) > 0; }).length;
@@ -971,8 +967,7 @@ function viewHome() {
   h += '<div class="crt"><span>أصناف ناقصة</span><b class="num">' + num(low.length) + '</b><i>' + num(orders.length) + ' طلب معلّق</i></div>';
   h += '</div></section>';
 
-  /* اختصار واحد بس: فاتورة جديدة (الباقي في تبويباته) */
-  h += '<button class="btn btn-primary btn-block" style="margin-top:12px" data-act="go-sell">' + icon('cart') + 'فاتورة جديدة</button>';
+
 
   /* gas card */
   if (gas) {
@@ -998,13 +993,13 @@ function viewHome() {
     h += '<h2>دكانك لسه فاضي</h2>';
     h += '<p>أضف أول صنف بالاسم وسعر الشراء والبيع، وبعدها تقدر تسجّل مبيعاتك وتطبع الفواتير.</p>';
     h += '<button class="btn btn-primary btn-block" data-act="new-product">' + icon('plus') + 'أضف أول صنف</button>';
-    h += '<button class="btn btn-ghost btn-block" data-act="import">' + icon('upload') + 'أو استعيد نسخة احتياطية</button>';
+
     h += '</section>';
   }
 
   /* low stock */
   if (low.length) {
-    h += '<div class="h-sec"><span>أصناف لازم تشتريها</span><button data-act="go-products-low">الكل</button></div>';
+    h += '<div class="h-sec"><span>أصناف لازم تشتريها</span></div>';
     h += '<div class="card list">';
     low.slice(0, 3).forEach(function (p) {
       h += '<button class="prod-row" data-act="edit-product" data-id="' + p.id + '">';
@@ -1018,7 +1013,7 @@ function viewHome() {
 
   /* recent sales */
   if (db.products.length || recent.length) {
-  h += '<div class="h-sec"><span>آخر المبيعات</span><button data-act="go-reports">التقرير</button></div>';
+  h += '<div class="h-sec"><span>آخر المبيعات</span></div>';
   if (!recent.length) {
     h += '<div class="card empty">' + icon('cart') + 'ما في مبيعات بعد. ابدأ من زر «بيع سريع».</div>';
   } else {
@@ -1682,6 +1677,11 @@ function viewMore() {
   h += '</div>';
 
   h += '<div class="h-sec"><span>النسخ الاحتياطي</span></div>';
+  var kept = keptLegacy();
+  if (kept) {
+    h += '<button class="legacy-banner" data-act="legacy">' + icon('alert') +
+      '<span><b>في بيانات قديمة محفوظة</b><i>من النسخة السابقة — اضغط للمراجعة</i></span></button>';
+  }
   h += '<div class="card list">';
   h += '<button class="list-row" data-act="export"><span class="thumb">' + icon('download') + '</span>' +
     '<span class="grow"><span class="t">تصدير نسخة احتياطية</span><span class="s">ملف تحفظه في الواتساب أو الإيميل</span></span>' +
