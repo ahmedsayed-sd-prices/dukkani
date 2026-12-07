@@ -584,7 +584,7 @@ function pendingOrders() {
   return db.orders.filter(function (o) { return o.status !== 'delivered'; });
 }
 function lowStock() {
-  return db.products.filter(function (p) { return stockState(p) !== 'ok'; })
+  return db.products.filter(function (p) { return !p.service && stockState(p) !== 'ok'; })
     .sort(function (a, b) { return (a.qty / (a.min || 1)) - (b.qty / (b.min || 1)); });
 }
 /* ---------------- render: shell & router ---------------- */
@@ -1219,7 +1219,7 @@ function homeSearchHTML() {
     prods.forEach(function (p) {
       var s = stockState(p);
       h += '<button class="prod-row" data-act="edit-product" data-id="' + p.id + '">';
-      h += '<span class="thumb ' + (s === 'ok' ? '' : (s === 'out' ? 'red' : 'amber')) + '">' + icon(p.gas ? 'flame' : 'box') + '</span>';
+      h += '<span class="thumb ' + (p.service ? 'svc' : (s === 'ok' ? '' : (s === 'out' ? 'red' : 'amber'))) + '">' + icon(p.service ? 'book' : (p.gas ? 'flame' : 'box')) + '</span>';
       h += '<span class="info"><span class="name">' + esc(p.name) + '</span><span class="meta">' + esc(p.unit) + ' · ' + stockLabel(p) + '</span></span>';
       h += '<span class="price"><span class="p">' + num(p.sell) + '<small>' + CURRENCY + '</small></span></span>';
       h += '</button>';
@@ -1254,7 +1254,7 @@ function viewProducts() {
   h += '<div class="search">' + icon('search') +
     '<input id="q-products" type="search" placeholder="دوّر على صنف بالاسم" value="' + esc(ui.q) + '" data-input="q-products" autocomplete="off">' +
     (ui.q ? '<button class="clr" data-act="clear-q" aria-label="مسح">' + icon('x') + '</button>' : '') + '</div>';
-  h += '<div class="seg" role="group">' + segBtn('all', 'الكل') + segBtn('low', 'ناقصة') + segBtn('out', 'نفدت') + '</div>';
+  h += '<div class="seg" role="group">' + segBtn('all', 'الكل') + segBtn('low', 'ناقصة') + segBtn('out', 'نفدت') + segBtn('svc', 'خدمات') + '</div>';
   h += '<div id="products-list">' + productsListHTML() + '</div>';
   h += '<div class="row-2" style="margin-top:10px">';
   h += '<button class="btn btn-quiet" data-act="import-products">' + icon('upload') + 'استيراد CSV</button>';
@@ -1273,6 +1273,8 @@ function segBtn(val, label) {
 function filteredProducts() {
   var q = normAr(ui.q);
   return db.products.filter(function (p) {
+    if (ui.filter === 'svc') return !!p.service;
+    if (p.service && ui.filter !== 'all') return false;
     if (ui.filter === 'low' && stockState(p) === 'ok') return false;
     if (ui.filter === 'out' && stockState(p) !== 'out') return false;
     if (q && normAr(p.name).indexOf(q) < 0) return false;
@@ -1300,10 +1302,10 @@ function productsListHTML() {
     h += '<button class="prod-row" data-act="edit-product" data-id="' + p.id + '">';
     h += '<span class="thumb ' + (s === 'ok' ? '' : (s === 'out' ? 'red' : 'amber')) + '">' + icon(p.gas ? 'flame' : 'box') + '</span>';
     h += '<span class="info"><span class="name">' + esc(p.name) + '</span>';
-    h += '<span class="meta">' + esc(p.unit) + ' · شراء ' + num(p.buy) + '</span></span>';
+    h += '<span class="meta">' + (p.service ? 'خدمة · بدون مخزون' : esc(p.unit) + ' · شراء ' + num(p.buy)) + '</span></span>';
     h += '<span class="price"><span class="p" data-act="quick-price" data-id="' + p.id + '">' + num(p.sell) + '<small>' + CURRENCY + '</small>' + icon('edit', 'pen') + '</span>' +
-      '<span class="q"><span class="pill ' + (s === 'ok' ? 'ok' : (s === 'out' ? 'out' : 'low')) + '">' +
-      (hasVariants(p) ? (s === 'out' ? 'نفدت' : 'باقي ' + num(totalQty(p)) + ' ' + esc(p.unit)) : stockLabel(p)) +
+      '<span class="q"><span class="pill ' + (p.service ? 'ok' : (s === 'ok' ? 'ok' : (s === 'out' ? 'out' : 'low'))) + '">' +
+      (p.service ? 'خدمة' : (hasVariants(p) ? (s === 'out' ? 'نفدت' : 'باقي ' + num(totalQty(p)) + ' ' + esc(p.unit)) : stockLabel(p))) +
       '</span></span></span>';
     h += '</button>';
   });
@@ -1382,13 +1384,13 @@ function sellGridHTML() {
     var s = productStockState(p);
     var q = totalQty(p);
     var inCart = cart[p.id] || Object.keys(cart).some(function (k) { return splitKey(k)[0] === p.id; }) ? ' in-cart' : '';
-    var dis = s === 'out' ? ' disabled' : '';
+    var dis = (s === 'out' && !p.service) ? ' disabled' : '';
     var inN = Object.keys(cart).reduce(function (n, k) { return splitKey(k)[0] === p.id ? n + cart[k] : n; }, 0);
     h += '<button class="sell-card' + inCart + '" data-act="add-cart" data-id="' + p.id + '"' + dis + '>';
     if (inN) h += '<span class="cnt">' + num(inN) + '</span>';
     h += '<span class="n">' + esc(p.name) + (hasVariants(p) ? ' <small style="font-size:11px;opacity:.7">(' + p.variants.length + ' متغير)</small>' : '') + '</span>';
     h += '<span class="p">' + (hasVariants(p) ? 'من ' : '') + num(priceFor(p, null)) + ' <small style="font-size:11px;font-weight:600">' + CURRENCY + '</small></span>';
-    h += '<span class="st">' + (s === 'out' ? (p.gas ? 'خلصان' : 'نفدت') : 'باقي ' + num(q) + ' ' + esc(p.unit)) + '</span>';
+    h += '<span class="st">' + (p.service ? 'خدمة' : (s === 'out' ? (p.gas ? 'خلصان' : 'نفدت') : 'باقي ' + num(q) + ' ' + esc(p.unit))) + '</span>';
     h += '</button>';
   });
   h += '</div>';
@@ -1488,4 +1490,4 @@ function cartTotals() {
   t.cost = Math.round(t.cost * 100) / 100;
   t.profit = Math.round((t.total - t.cost) * 100) / 100;
   return t;
-}
+    }
