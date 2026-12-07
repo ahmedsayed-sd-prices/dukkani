@@ -1,19 +1,21 @@
 /* دكاني — service worker
    يخزّن التطبيق كامل على الجهاز، فيشتغل بدون إنترنت بعد أول فتحة. */
-var CACHE = 'dukkani-v29';
+var CACHE = 'dukkani-v32';
 var ASSETS = [
   './',
   './index.html',
   './fonts.css',
   './styles.css',
-  './styles.css?v=23',
+  './styles.css?v=25',
   './app.js',
-  './app.js?v=24',
+  './app.js?v=27',
   './manifest.webmanifest',
   './icon.svg',
   './icon-192.png',
   './icon-512.png',
-  './icon-maskable-512.png'
+  './icon-maskable-512.png',
+  './barcode.js',
+  './scan.js'
 ];
 
 self.addEventListener('install', function (e) {
