@@ -35,7 +35,7 @@ function guestLines() {
   var out = [];
   for (var k in guestCart) {
     var p = productById(k);
-    if (p && guestCart[k] > 0) out.push({ id: p.id, name: p.name, unit: p.unit, qty: guestCart[k], sell: Number(p.sell) || 0 });
+    if (p && guestCart[k] > 0) out.push({ id: p.id, name: p.name, unit: p.unit, qty: guestCart[k], sell: Number(p.sell) || 0, service: !!p.service });
   }
   return out;
 }
@@ -152,7 +152,7 @@ function orderSentSheet(req) {
   h += '<div class="card list">';
   (req.items || []).forEach(function (it) {
     h += '<div class="list-row"><span class="grow"><span class="t">' + esc(it.name) + '</span>' +
-      '<span class="s">' + num(it.qty) + ' ' + esc(it.unit || '') + ' × ' + num(it.sell) + '</span></span>' +
+      '<span class="s">' + (it.service ? 'خدمة' : (num(it.qty) + ' ' + esc(it.unit || '') + ' × ' + num(it.sell))) + '</span></span>' +
       '<span class="end"><span class="amt">' + money0(it.sell * it.qty) + '</span></span></div>';
   });
   h += '</div>';
@@ -740,7 +740,9 @@ function orderText(req) {
   var t = 'طلب جديد من ' + (req.name || 'زائر') + '\n' + ((db.shop && db.shop.name) || '') + '\n';
   t += '———————————\n';
   (req.items || []).forEach(function (it) {
-    t += '• ' + it.name + ' × ' + num(it.qty) + ' ' + (it.unit || '') + ' = ' + num(Math.round(it.sell * it.qty * 100) / 100) + ' ' + CURRENCY + '\n';
+    t += it.service
+      ? '• ' + it.name + ' = ' + num(Math.round(it.sell * it.qty * 100) / 100) + ' ' + CURRENCY + '\n'
+      : '• ' + it.name + ' × ' + num(it.qty) + ' ' + (it.unit || '') + ' = ' + num(Math.round(it.sell * it.qty * 100) / 100) + ' ' + CURRENCY + '\n';
   });
   t += '———————————\n';
   t += 'الإجمالي: ' + num(Math.round(req.total)) + ' ' + CURRENCY + '\n';
@@ -780,7 +782,7 @@ function orderCanvas(req) {
     x.fillStyle = '#1B2540'; x.font = '700 22px ' + F; x.textAlign = 'right';
     x.fillText(String(it.name), W - pad, y);
     x.fillStyle = '#5B6472'; x.font = '600 17px ' + F;
-    x.fillText(num(it.qty) + ' ' + (it.unit || '') + ' × ' + num(it.sell), W - pad, y + 26);
+    x.fillText(it.service ? 'خدمة' : (num(it.qty) + ' ' + (it.unit || '') + ' × ' + num(it.sell)), W - pad, y + 26);
     x.fillStyle = '#1B2540'; x.font = '700 22px ' + F; x.textAlign = 'left';
     x.fillText(num(Math.round(it.sell * it.qty * 100) / 100), pad, y + 10);
     x.textAlign = 'right';
@@ -834,4 +836,4 @@ function fallbackOrderWA(blob, txt, num2) {
   var url = 'https://wa.me/' + num2 + '?text=' + encodeURIComponent(txt);
   try { window.open(url, '_blank'); } catch (e) { location.href = url; }
   toast('نزّلنا صورة الطلب — ابعتها في واتساب المحل', 'ok');
-                            }
+             }
