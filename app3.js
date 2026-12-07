@@ -99,6 +99,7 @@ function receiptSheet(saleId) {
   }
   h += '<p class="muted" style="font-size:13.5px;text-align:center">فاتورة رقم ' + s.no + ' · ' + arTime(s.ts) + '</p>';
   h += '<button class="btn btn-primary btn-block" data-act="print-receipt" data-id="' + s.id + '">' + icon('print') + 'طباعة الإيصال</button>';
+  h += '<button class="btn btn-block" data-act="wa-image" data-id="' + s.id + '">' + icon('share') + 'إرسال الفاتورة كصورة (واتساب)</button>';
   h += '<button class="btn btn-block" data-act="wa-invoice" data-id="' + s.id + '">' + icon('wa') +
     (cust && cust.phone ? 'إرسال الفاتورة لـ ' + esc(cust.name) : 'إرسال الفاتورة واتساب') + '</button>';
   h += '<button class="btn btn-block" data-act="close-sheet">تم</button>';
@@ -955,9 +956,9 @@ function addToCart(id) {
 function addLine(key) {
   var l = lineInfo(key);
   if (!l) return;
-  if (l.stock <= 0) { toast((l.v ? l.v.name + ' ' : '') + 'خلص من المخزن', 'err'); return; }
+  if (l.stock <= 0 && !l.p.service) { toast((l.v ? l.v.name + ' ' : '') + 'خلص من المخزن', 'err'); return; }
   var have = cart[key] || 0;
-  if (have + 1 > l.stock) { toast('المتوفر ' + num(l.stock) + ' ' + l.unit + ' بس', 'err'); return; }
+  if (!l.p.service && have + 1 > l.stock) { toast('المتوفر ' + num(l.stock) + ' ' + l.unit + ' بس', 'err'); return; }
   cart[key] = have + 1;
   refreshCartBar();
   refreshSellCard(l.p.id);
@@ -1022,11 +1023,13 @@ function saveProduct(id) {
     p.wholesale = whEl ? (parseNum(whEl.value) || 0) : (Number(p.wholesale) || 0);
     var sh = document.getElementById('i-share');
     if (sh) p.share = sh.checked;
+    var sv = document.getElementById('i-service');
+    if (sv) p.service = sv.checked;
   } else {
     db.products.push({
       id: uid('p'), name: name, unit: unit, buy: buy, sell: sell, qty: qty, min: min, barcode: barcode,
       wholesale: parseNum(document.getElementById('i-wholesale').value) || 0,
-      variants: [], share: false, createdAt: Date.now()
+      variants: [], share: false, service: !!(document.getElementById('i-service') || {}).checked, createdAt: Date.now()
     });
   }
   saveDB();
