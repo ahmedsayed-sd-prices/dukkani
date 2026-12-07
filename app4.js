@@ -59,7 +59,7 @@ function userGridHTML() {
     return '<button class="' + cls + '" data-act="g-add" data-id="' + p.id + '"' + (s === 'out' ? ' disabled' : '') + '>' +
       '<span class="cc-thumb" style="background:' + avatarFor(p.name).color + ';color:#fff">' +
       '<b>' + esc(avatarFor(p.name).ch) + '</b></span>' +
-      (n ? '<span class="cc-qty">' + num(n) + '</span>' : '') +
+      (n ? '<span class="cc-qty">' + num(n) + '</span><span class="cc-minus" data-act="g-sub" data-id="' + p.id + '">−</span>' : '') +
       '<span class="cc-name">' + esc(p.name) + '</span>' +
       '<span class="cc-price">' + num(p.sell) + '<small>' + CURRENCY + '</small></span>' +
       '<span class="cc-unit">' + esc(p.unit || '') + '</span>' +
@@ -67,6 +67,7 @@ function userGridHTML() {
       (s === 'out' ? 'خلصان' : (s === 'low' ? 'آخر كمية' : 'متوفر')) + '</span></button>';
   }
   var h = '';
+  if (q) h += '<p class="res-count">' + num(have.length + svcs.length + gone.length) + ' نتيجة لـ «' + esc(guestQ) + '»</p>';
   if (!q && (have.length || svcs.length || gone.length)) {
     h += '<div class="jump-row">';
     if (have.length) h += '<button class="jump" data-act="g-jump" data-target="sec-have">المتوفر</button>';
@@ -84,7 +85,7 @@ function userGridHTML() {
       var n = guestCart[p.id] || 0;
       return '<button class="cat-card' + (n ? ' on' : '') + '" data-act="g-add" data-id="' + p.id + '">' +
         '<span class="cc-thumb" style="background:' + avatarFor(p.name).color + ';color:#fff"><b>' + esc(avatarFor(p.name).ch) + '</b></span>' +
-        (n ? '<span class="cc-qty">' + num(n) + '</span>' : '') +
+        (n ? '<span class="cc-qty">' + num(n) + '</span><span class="cc-minus" data-act="g-sub" data-id="' + p.id + '">−</span>' : '') +
         '<span class="cc-name">' + esc(p.name) + '</span>' +
         '<span class="cc-price">' + num(p.sell) + '<small>' + CURRENCY + '</small></span>' +
         '<span class="cc-unit">' + esc(p.unit || '') + '</span>' +
@@ -101,7 +102,7 @@ function userBarHTML() {
   var n = guestCount();
   if (!n) return '';
   return '<div class="guest-bar"><span class="gb-info"><b>' + num(n) + '</b> صنف · ' + money0(guestTotal()) + '</span>' +
-    '<button class="btn btn-primary" data-act="g-send">' + icon('check') + 'أرسل الطلب</button></div>';
+    '<button class="btn btn-primary" data-act="g-review">' + icon('check') + 'متابعة الطلب</button></div>';
 }
 function renderUser() {
   var main = document.getElementById('main');
@@ -142,6 +143,33 @@ function guestSubmit() {
   guestCart = {};
   render();
   orderSentSheet(req);
+}
+
+function guestCartSheet() {
+  var lines = guestLines();
+  var h = sheetHead('طلبك');
+  h += '<div class="sheet-body">';
+  if (!lines.length) {
+    h += '<div class="card empty">' + icon('cart') + 'السلة فاضية.<br>اختار أصناف من الكتالوج.</div>';
+  } else {
+    h += '<div class="card list">';
+    lines.forEach(function (it) {
+      var n = guestCart[it.id] || 0;
+      h += '<div class="list-row"><span class="grow"><span class="t">' + esc(it.name) + '</span>' +
+        '<span class="s">' + (it.service ? 'خدمة' : num(it.qty) + ' ' + esc(it.unit || '') + ' × ' + num(it.sell)) + '</span></span>' +
+        '<span class="end"><span class="amt">' + money0(it.sell * it.qty) + '</span>' +
+        '<span class="qty-ctl"><button class="qbtn" data-act="g-sub" data-id="' + it.id + '">−</button>' +
+        '<button class="qbtn" data-act="g-add" data-id="' + it.id + '">+</button></span></span></div>';
+    });
+    h += '</div>';
+    h += '<div class="calc-line"><span>الإجمالي</span><b>' + money0(guestTotal()) + '</b></div>';
+    h += '<p class="muted" style="font-size:12.5px;text-align:center;line-height:1.7">' +
+      'بالضغط على «أرسل» بيتبعت طلبك للمحل على واتساب (صورة + نص).</p>';
+    h += '<button class="btn btn-primary btn-block" data-act="g-send">' + icon('wa') + 'أرسل الطلب على واتساب</button>';
+    h += '<button class="btn btn-quiet btn-block" data-act="g-empty">تفريغ السلة</button>';
+  }
+  h += '</div>';
+  openSheet(h);
 }
 
 function orderSentSheet(req) {
@@ -246,10 +274,22 @@ document.addEventListener('click', function (e) {
   var act = el.dataset.act, id = el.dataset.id || '';
   var mine = { 'g-add': 1, 'g-send': 1, 'g-clear': 1, 'g-admin': 1, 'pin-setup': 1, 'pin-login': 1,
     'req-ok': 1, 'req-no': 1, 'req-all': 1, 'mode-user': 1, 'mode-admin': 1,
-    'g-jump': 1, 'g-resend': 1, 'req-copy': 1, 'req-filter': 1 };
+    'g-jump': 1, 'g-resend': 1, 'req-copy': 1, 'req-filter': 1, 'g-sub': 1, 'g-review': 1, 'g-empty': 1 };
   if (!mine[act]) return;
   e.preventDefault(); e.stopPropagation();
-  if (act === 'g-add') { guestCart[id] = (guestCart[id] || 0) + 1; render(); }
+  if (act === 'g-add') {
+    guestCart[id] = (guestCart[id] || 0) + 1;
+    if (sheetIsOpen()) guestCartSheet(); else render();
+  }
+  else if (act === 'g-sub') {
+    if (guestCart[id]) {
+      guestCart[id] -= 1;
+      if (guestCart[id] <= 0) delete guestCart[id];
+    }
+    if (sheetIsOpen()) guestCartSheet(); else render();
+  }
+  else if (act === 'g-review') guestCartSheet();
+  else if (act === 'g-empty') { guestCart = {}; closeSheet(); render(); toast('فرّغنا السلة', 'ok'); }
   else if (act === 'g-send') guestSubmit();
   else if (act === 'g-clear') { guestQ = ''; render(); }
   else if (act === 'g-admin') adminGate();
@@ -300,7 +340,8 @@ function requestsSheet() {
     '<button data-act="req-filter" data-val="all" aria-pressed="' + (reqFilter === 'all') + '">الكل (' + num(all.length) + ')</button>' +
     '<button data-act="req-filter" data-val="new" aria-pressed="' + (reqFilter === 'new') + '">جديد</button>' +
     '<button data-act="req-filter" data-val="accepted" aria-pressed="' + (reqFilter === 'accepted') + '">مقبول</button>' +
-    '<button data-act="req-filter" data-val="rejected" aria-pressed="' + (reqFilter === 'rejected') + '">مرفوض</button></div>';
+    '<button data-act="req-filter" data-val="rejected" aria-pressed="' + (reqFilter === 'rejected') + '">مرفوض</button>' +
+    '<button data-act="req-filter" data-val="delivered" aria-pressed="' + (reqFilter === 'delivered') + '">مُسلَّم</button></div>';
   h += '<div class="card list">';
   if (!list.length) h += '<div class="list-row"><span class="grow"><span class="t">ما في طلبات بعد</span></span></div>';
   list.forEach(function (r) {
@@ -309,8 +350,10 @@ function requestsSheet() {
       '<span class="s">' + esc(names) + ' · ' + arDateShort(r.ts) + ' ' + arTime(r.ts) + '</span></span>' +
       '<span class="end"><span class="amt">' + money0(r.total) + '</span>' +
       '<span class="pill ' + (r.status === 'accepted' ? 'ok' : (r.status === 'rejected' ? 'low' : '')) + '">' +
-      (r.status === 'new' ? 'جديد' : (r.status === 'accepted' ? 'مقبول' : 'مرفوض')) + '</span>' +
-      '<button class="mini" data-act="req-copy" data-id="' + r.id + '">نسخ</button></span></div>';
+      (r.status === 'new' ? 'جديد' : (r.status === 'accepted' ? 'مقبول' : (r.status === 'delivered' ? 'مُسلَّم' : 'مرفوض'))) + '</span>' +
+      '<button class="mini" data-act="req-copy" data-id="' + r.id + '">نسخ</button>' +
+      (r.status === 'accepted' ? '<button class="mini ok" data-act="req-deliver" data-id="' + r.id + '">تسليم</button>' : '') +
+      '<button class="mini" data-act="req-del" data-id="' + r.id + '">حذف</button></span></div>';
   });
   h += '</div></div>';
   openSheet(h);
@@ -836,4 +879,5 @@ function fallbackOrderWA(blob, txt, num2) {
   var url = 'https://wa.me/' + num2 + '?text=' + encodeURIComponent(txt);
   try { window.open(url, '_blank'); } catch (e) { location.href = url; }
   toast('نزّلنا صورة الطلب — ابعتها في واتساب المحل', 'ok');
-             }
+  }
+/* نهاية الملف — علامة سطر أخير ثابتة عشان المحررات ما تعيدش التنسيق */
