@@ -1078,7 +1078,8 @@ function viewHome() {
       h += '<button class="prod-row" data-act="edit-product" data-id="' + p.id + '">';
       h += '<span class="thumb ' + (stockState(p) === 'out' ? 'red' : 'amber') + '">' + icon(stockState(p) === 'out' ? 'x' : 'alert') + '</span>';
       h += '<span class="info"><span class="name">' + esc(p.name) + '</span><span class="meta">' + esc(p.unit) + ' · سعر البيع ' + money0(p.sell) + '</span></span>';
-      h += '<span class="price"><span class="pill ' + (stockState(p) === 'out' ? 'out' : 'low') + '">' + stockLabel(p) + '</span></span>';
+      h += '<span class="price"><span class="pill ' + (stockState(p) === 'out' ? 'out' : 'low') + '">' + stockLabel(p) + '</span>' +
+        '<span class="restock" data-act="quick-restock" data-id="' + p.id + '">+10</span></span>';
       h += '</button>';
     });
     h += '</div>';
@@ -1255,6 +1256,11 @@ function viewProducts() {
     '<input id="q-products" type="search" placeholder="دوّر على صنف بالاسم" value="' + esc(ui.q) + '" data-input="q-products" autocomplete="off">' +
     (ui.q ? '<button class="clr" data-act="clear-q" aria-label="مسح">' + icon('x') + '</button>' : '') + '</div>';
   h += '<div class="seg" role="group">' + segBtn('all', 'الكل') + segBtn('low', 'ناقصة') + segBtn('out', 'نفدت') + segBtn('svc', 'خدمات') + '</div>';
+  h += '<div class="sort-row">' +
+    '<button class="sort-chip" data-act="prod-sort" data-val="name" aria-pressed="' + ((ui.psort || 'name') === 'name') + '">الاسم</button>' +
+    '<button class="sort-chip" data-act="prod-sort" data-val="low" aria-pressed="' + (ui.psort === 'low') + '">الأقل كمية</button>' +
+    '<button class="sort-chip" data-act="prod-sort" data-val="price" aria-pressed="' + (ui.psort === 'price') + '">الأغلى</button>' +
+    '</div>';
   h += '<div id="products-list">' + productsListHTML() + '</div>';
   h += '<div class="row-2" style="margin-top:10px">';
   h += '<button class="btn btn-quiet" data-act="import-products">' + icon('upload') + 'استيراد CSV</button>';
@@ -1280,6 +1286,9 @@ function filteredProducts() {
     if (q && normAr(p.name).indexOf(q) < 0) return false;
     return true;
   }).sort(function (a, b) {
+    var ps = ui.psort || 'name';
+    if (ps === 'low') return (Number(a.qty) || 0) - (Number(b.qty) || 0);
+    if (ps === 'price') return (Number(b.sell) || 0) - (Number(a.sell) || 0);
     if (ui.filter === 'all') {
       var sa = stockState(a) === 'ok' ? 1 : 0, sb = stockState(b) === 'ok' ? 1 : 0;
       if (sa !== sb) return sa - sb;
@@ -1288,8 +1297,18 @@ function filteredProducts() {
   });
 }
 
+function lastSaleMap() {
+  var m = {};
+  (db.sales || []).forEach(function (sl) {
+    (sl.items || []).forEach(function (it) {
+      if (!m[it.id] || sl.ts > m[it.id]) m[it.id] = sl.ts;
+    });
+  });
+  return m;
+}
 function productsListHTML() {
   var list = filteredProducts();
+  var lastMap = lastSaleMap();
   if (!list.length) {
     return '<div class="card empty">' + icon('box') + (db.products.length
       ? 'ما في صنف بهذا الاسم.<br>تقدر تضيفه من زر «صنف جديد».'
@@ -1302,7 +1321,8 @@ function productsListHTML() {
     h += '<button class="prod-row" data-act="edit-product" data-id="' + p.id + '">';
     h += '<span class="thumb' + (p.service ? ' svc' : (s === 'ok' ? '' : (s === 'out' ? ' red' : ' amber'))) + '">' + icon(p.service ? 'book' : (p.gas ? 'flame' : 'box')) + '</span>';
     h += '<span class="info"><span class="name">' + esc(p.name) + '</span>';
-    h += '<span class="meta">' + (p.service ? 'خدمة · بدون مخزون' : esc(p.unit) + ' · شراء ' + num(p.buy)) + '</span></span>';
+    h += '<span class="meta">' + (p.service ? 'خدمة · بدون مخزون' : esc(p.unit) + ' · شراء ' + num(p.buy)) +
+      (lastMap[p.id] ? ' · آخر بيع ' + arDateShort(lastMap[p.id]) : ' · ما اتباع') + '</span></span>';
     h += '<span class="price"><span class="p" data-act="quick-price" data-id="' + p.id + '">' + num(p.sell) + '<small>' + CURRENCY + '</small>' + icon('edit', 'pen') + '</span>' +
       '<span class="q"><span class="pill ' + (p.service ? 'ok' : (s === 'ok' ? 'ok' : (s === 'out' ? 'out' : 'low'))) + '">' +
       (p.service ? 'خدمة' : (hasVariants(p) ? (s === 'out' ? 'نفدت' : 'باقي ' + num(totalQty(p)) + ' ' + esc(p.unit)) : stockLabel(p))) +
@@ -1490,4 +1510,5 @@ function cartTotals() {
   t.cost = Math.round(t.cost * 100) / 100;
   t.profit = Math.round((t.total - t.cost) * 100) / 100;
   return t;
-}
+  }
+/* نهاية الملف — علامة سطر أخير ثابتة عشان المحررات ما تعيدش التنسيق */
