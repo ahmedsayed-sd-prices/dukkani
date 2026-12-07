@@ -134,9 +134,13 @@ function requestsSectionHTML() {
       '<span class="end"><span class="amt">' + money0(r.total) + '</span>' +
       (r.status === 'new'
         ? '<span class="req-acts"><button class="mini ok" data-act="req-ok" data-id="' + r.id + '">قبول</button>' +
-          '<button class="mini no" data-act="req-no" data-id="' + r.id + '">رفض</button></span>'
-        : '<span class="pill ' + (r.status === 'accepted' ? 'ok' : 'low') + '">' + (r.status === 'accepted' ? 'مقبول' : 'مرفوض') + '</span>') +
-      '</span></div>';
+          '<button class="mini no" data-act="req-no" data-id="' + r.id + '">رفض</button>' +
+          '<button class="mini" data-act="req-reply" data-id="' + r.id + '">رد</button></span>'
+        : '<span class="req-acts"><span class="pill ' + (r.status === 'accepted' ? 'ok' : 'low') + '">' +
+          (r.status === 'accepted' ? 'مقبول' : 'مرفوض') + '</span>' +
+          '<button class="mini" data-act="req-reply" data-id="' + r.id + '">رد</button></span>') +
+      '</span></div>' +
+      (r.reply ? '<div class="req-reply">الرد: ' + esc(r.reply) + '</div>' : '');
   });
   h += '</div>';
   return h;
@@ -238,3 +242,161 @@ function requestsSheet() {
   h += '</div></div>';
   openSheet(h);
 }
+
+/* ---------- v38: تسهيلات لوحة الإدارة ---------- */
+var COMMON_GOODS = [
+  ['سكر', 'كيلو'], ['شاي', 'حبة'], ['زيت', 'حبة'], ['دقيق', 'كيلو'], ['رز', 'كيلو'],
+  ['ملح', 'كيلو'], ['عدس', 'كيلو'], ['فول', 'كيلو'], ['لوبيا', 'كيلو'], ['معكرونة', 'حبة'],
+  ['صلصة', 'حبة'], ['لبن', 'حبة'], ['جبنة', 'حبة'], ['صابون', 'حبة'], ['منظف', 'حبة'],
+  ['بسكويت', 'حبة'], ['مياه', 'كرتونة'], ['كولا', 'كرتونة'], ['عصير', 'حبة'], ['شيبس', 'حبة'],
+  ['سجائر', 'كرتونة'], ['فحم', 'كيس'], ['غاز', 'اسطوانة'], ['بخور', 'حبة'], ['حلبة', 'كيلو']
+];
+function goodsChipsHTML() {
+  var h = '<div class="goods-wrap"><div class="goods-lbl">أصناف شائعة — ضغطة تملأ الاسم والوحدة</div><div class="goods-chips">';
+  COMMON_GOODS.forEach(function (g) {
+    h += '<button type="button" class="goods-chip" data-act="g-chip" data-name="' + esc(g[0]) + '" data-unit="' + esc(g[1]) + '">' + esc(g[0]) + '</button>';
+  });
+  h += '</div></div>';
+  return h;
+}
+function goodsNamesList() {
+  var names = {}, out = '';
+  COMMON_GOODS.forEach(function (g) { names[g[0]] = 1; });
+  db.products.forEach(function (p) { if (p.name) names[p.name] = 1; });
+  Object.keys(names).forEach(function (n) { out += '<option value="' + esc(n) + '"></option>'; });
+  return out;
+}
+/* اقتراح سعر من آخر إدخال/بيع لنفس الاسم */
+function lastKnownPrices(name) {
+  var n = normAr(name || '');
+  if (!n) return null;
+  var hit = null;
+  db.products.forEach(function (p) { if (normAr(p.name) === n) hit = { buy: Number(p.buy) || 0, sell: Number(p.sell) || 0, unit: p.unit }; });
+  if (!hit) {
+    db.sales.forEach(function (s) {
+      (s.items || []).forEach(function (i) {
+        if (!hit && normAr(i.name) === n) hit = { buy: Number(i.buy) || 0, sell: Number(i.sell) || 0, unit: i.unit };
+      });
+    });
+  }
+  return hit;
+}
+function fillNameSuggestion() {
+  var el = document.getElementById('i-name'), hint = document.getElementById('name-hint');
+  if (!el || !hint) return;
+  var k = lastKnownPrices(el.value);
+  if (!k) { hint.textContent = ''; return; }
+  hint.innerHTML = 'آخر سعر: شراء ' + num(k.buy) + ' · بيع ' + num(k.sell) +
+    ' <button type="button" class="mini ok" data-act="use-sug" data-buy="' + k.buy + '" data-sell="' + k.sell + '">استخدمه</button>';
+}
+/* إعدادات الإدارة */
+function adminPrefsHTML() {
+  var mode = uiMode();
+  var fs = db.settings.fontScale || 'normal';
+  var h = '<div class="h-sec"><span>تفضيلات الإدارة</span></div><div class="card list">';
+  h += '<button class="list-row" data-act="pref-mode"><span class="thumb">' + icon('gear') + '</span>' +
+    '<span class="grow"><span class="t">افتح التطبيق على</span><span class="s">' +
+    (mode === 'admin' ? 'لوحة الإدارة على طول' : 'واجهة المستخدم (الكتالوج)') + '</span></span>' +
+    '<span class="end"><span class="pill">' + (mode === 'admin' ? 'الإدارة' : 'المستخدم') + '</span></span></button>';
+  h += '<button class="list-row" data-act="pref-font"><span class="thumb">' + icon('edit') + '</span>' +
+    '<span class="grow"><span class="t">حجم الخط</span><span class="s">' +
+    (fs === 'big' ? 'كبير' : (fs === 'small' ? 'صغير' : 'عادي')) + '</span></span>' +
+    '<span class="end"><span class="pill">' + (fs === 'big' ? 'كبير' : (fs === 'small' ? 'صغير' : 'عادي')) + '</span></span></button>';
+  h += '</div>';
+  return h;
+}
+function applyFontScale() {
+  var fs = db.settings.fontScale || 'normal';
+  document.documentElement.style.fontSize = fs === 'big' ? '18px' : (fs === 'small' ? '14.5px' : '16px');
+}
+function togglePrefMode() { setUiMode(uiMode() === 'admin' ? 'user' : 'admin'); toast(uiMode() === 'admin' ? 'التطبيق هيفتح على الإدارة' : 'التطبيق هيفتح على الكتالوج', 'ok'); }
+function cycleFontScale() {
+  var order = ['small', 'normal', 'big'];
+  var cur = db.settings.fontScale || 'normal';
+  var next = order[(order.indexOf(cur) + 1) % 3];
+  db.settings.fontScale = next; saveDB(); applyFontScale(); render();
+  toast('حجم الخط: ' + (next === 'big' ? 'كبير' : (next === 'small' ? 'صغير' : 'عادي')), 'ok');
+}
+
+/* ---------- v38: رد الإدارة على الطلب ---------- */
+function requestReplySheet(id) {
+  var r = (db.requests || []).filter(function (x) { return x.id === id; })[0];
+  if (!r) return;
+  var h = sheetHead('رد على ' + r.name);
+  h += '<div class="sheet-body">' +
+    '<div class="field"><label for="i-reply">الرد (بيظهر للموظف، وبتقدر تبعته للعميل بنفسك)</label>' +
+    '<input id="i-reply" value="' + esc(r.reply || '') + '" placeholder="مثال: الطلب جاهز، تعال بعد نص ساعة"></div>' +
+    '<button class="btn btn-primary btn-block" data-act="req-reply-save" data-id="' + id + '">حفظ الرد</button>' +
+    '<button class="btn btn-quiet btn-block" data-act="close-sheet">إلغاء</button></div>';
+  openSheet(h);
+}
+function saveRequestReply(id) {
+  var v = (document.getElementById('i-reply') || {}).value || '';
+  (db.requests || []).forEach(function (r) { if (r.id === id) r.reply = v; });
+  saveDB(); closeSheet(); render();
+  toast('اتحفظ الرد', 'ok');
+}
+
+/* ---------- v38: الأكثر طلباً في الكتالوج ---------- */
+function topRequested(limit) {
+  var qty = {};
+  (db.sales || []).forEach(function (s) { (s.items || []).forEach(function (i) { qty[i.id] = (qty[i.id] || 0) + Number(i.qty || 0); }); });
+  (db.requests || []).forEach(function (r) { (r.items || []).forEach(function (i) { qty[i.id] = (qty[i.id] || 0) + Number(i.qty || 0); }); });
+  var list = Object.keys(qty).map(function (id) { return { id: id, q: qty[id], p: productById(id) }; })
+    .filter(function (x) { return x.p && x.p.available !== false && stockState(x.p) !== 'out'; })
+    .sort(function (a, b) { return b.q - a.q; }).slice(0, limit || 6);
+  return list;
+}
+function topRequestedHTML() {
+  var list = topRequested(6);
+  if (!list.length) return '';
+  var h = '<div class="h-sec"><span>الأكثر طلباً</span></div><div class="top-row">';
+  list.forEach(function (x) {
+    h += '<button class="top-chip" data-act="g-add" data-id="' + x.p.id + '">' + esc(x.p.name) +
+      '<small>' + num(x.p.sell) + '</small></button>';
+  });
+  h += '</div>';
+  return h;
+}
+
+/* ---------- v38: ربط الأحداث الجديدة ---------- */
+document.addEventListener('click', function (e) {
+  var el = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
+  if (!el) return;
+  var act = el.dataset.act, id = el.dataset.id || '';
+  var mine = { 'g-chip': 1, 'use-sug': 1, 'pref-mode': 1, 'pref-font': 1, 'req-reply': 1, 'req-reply-save': 1 };
+  if (!mine[act]) return;
+  e.preventDefault(); e.stopPropagation();
+  if (act === 'g-chip') {
+    var nm = document.getElementById('i-name'), un = document.getElementById('i-unit');
+    if (nm) nm.value = el.dataset.name || '';
+    if (un && el.dataset.unit) un.value = el.dataset.unit;
+    fillNameSuggestion();
+    if (nm) nm.focus();
+  } else if (act === 'use-sug') {
+    var b = document.getElementById('i-buy'), s2 = document.getElementById('i-sell');
+    if (b) b.value = el.dataset.buy || '';
+    if (s2) s2.value = el.dataset.sell || '';
+  } else if (act === 'pref-mode') togglePrefMode();
+  else if (act === 'pref-font') cycleFontScale();
+  else if (act === 'req-reply') requestReplySheet(id);
+  else if (act === 'req-reply-save') saveRequestReply(id);
+}, true);
+
+document.addEventListener('input', function (e) {
+  if (e.target && e.target.id === 'i-name') fillNameSuggestion();
+});
+
+/* استخدم الأكثر طلباً داخل الكتالوج + تطبيق حجم الخط عند الإقلاع */
+(function () {
+  var oldUser = renderUser;
+  renderUser = function () {
+    oldUser();
+    var main = document.getElementById('main');
+    if (main && !main.querySelector('.top-row')) {
+      var search = main.querySelector('.search');
+      if (search && search.parentNode) search.insertAdjacentHTML('afterend', topRequestedHTML());
+    }
+  };
+  try { applyFontScale(); } catch (e) {}
+})();
