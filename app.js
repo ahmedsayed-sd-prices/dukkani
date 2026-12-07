@@ -2489,6 +2489,11 @@ window.dukkaniImportBase64 = function (b64) {
   } catch (e) { toast('ما قدرنا نقرأ الملف', 'err'); }
 };
 window.Dukkani = window.Dukkani || {};
+/* بصمة ملفات التطبيق: الغلاف يقارنها بـ assets.json بدل ما يقارن نسخة الـ APK */
+window.Dukkani.assets = (function () {
+  var m = document.querySelector('meta[name="dukkani-assets"]');
+  return m ? m.getAttribute('content') : '';
+})();
 window.Dukkani.importText = window.dukkaniImportText;
 window.Dukkani.importBase64 = window.dukkaniImportBase64;
 
