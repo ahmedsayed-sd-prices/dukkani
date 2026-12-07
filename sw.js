@@ -1,14 +1,14 @@
 /* دكاني — service worker
    يخزّن التطبيق كامل على الجهاز، فيشتغل بدون إنترنت بعد أول فتحة. */
-var CACHE = 'dukkani-v22';
+var CACHE = 'dukkani-v29';
 var ASSETS = [
   './',
   './index.html',
   './fonts.css',
   './styles.css',
-  './styles.css?v=21',
+  './styles.css?v=23',
   './app.js',
-  './app.js?v=21',
+  './app.js?v=24',
   './manifest.webmanifest',
   './icon.svg',
   './icon-192.png',
@@ -43,9 +43,14 @@ self.addEventListener('fetch', function (e) {
   if (req.mode === 'navigate') {
     e.respondWith(
       fetch(req).then(function (r) {
-        var copy = r.clone();
-        caches.open(CACHE).then(function (c) { c.put(req, copy); });
-        return r;
+        if (r && r.ok) {
+          var copy = r.clone();
+          caches.open(CACHE).then(function (c) { c.put(req, copy); });
+          return r;
+        }
+        /* رابط فيه كود دكان (/c/<code>/) مش موجود كملف على السيرفر:
+           نخدم التطبيق نفسه، وهو بيقرأ الكود من العنوان. */
+        return caches.match('./index.html').then(function (hit) { return hit || r; });
       }).catch(function () {
         return caches.match(req).then(function (hit) {
           return hit || caches.match('./index.html');
@@ -55,15 +60,22 @@ self.addEventListener('fetch', function (e) {
     return;
   }
 
+  /* الملفات بتتطلب من أي مسار جوه النطاق (زي /c/<code>/app.js)،
+     فبنرجّع نسخة الكاش الأصلية بنفس الاسم لو الرابط مختلف. */
+  var name = url.pathname.split('/').pop() || 'index.html';
+  var canon = new URL('./' + name, self.location).href;
   e.respondWith(
     caches.match(req).then(function (hit) {
       if (hit) return hit;
-      return fetch(req).then(function (r) {
-        if (r && r.status === 200 && r.type === 'basic') {
-          var copy = r.clone();
-          caches.open(CACHE).then(function (c) { c.put(req, copy); });
-        }
-        return r;
+      return caches.match(canon, { ignoreSearch: true }).then(function (hit2) {
+        if (hit2) return hit2;
+        return fetch(req).then(function (r) {
+          if (r && r.status === 200 && r.type === 'basic') {
+            var copy = r.clone();
+            caches.open(CACHE).then(function (c) { c.put(req, copy); });
+          }
+          return r;
+        });
       });
     })
   );
