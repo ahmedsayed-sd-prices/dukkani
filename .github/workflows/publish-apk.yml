@@ -8,16 +8,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Assemble APK from parts
+      - name: Assemble APK and Windows bundle from parts
         run: |
           cat apk.part*.b64 | base64 -d > /tmp/dukkani.apk
-          ls -l /tmp/dukkani.apk
-          sha256sum /tmp/dukkani.apk
-          head -c 2 /tmp/dukkani.apk | grep -q PK || { echo "not a zip/apk"; exit 1; }
-      - name: Commit APK
+          cat neu.part*.b64 | base64 -d > /tmp/resources.neu
+          ls -l /tmp/dukkani.apk /tmp/resources.neu
+          sha256sum /tmp/dukkani.apk /tmp/resources.neu
+          head -c 2 /tmp/dukkani.apk | grep -q PK || { echo "apk is not a zip"; exit 1; }
+      - name: Commit APK and Windows bundle
         run: |
+          mkdir -p win
           cp /tmp/dukkani.apk dukkani.apk
+          cp /tmp/resources.neu win/resources.neu
           git config user.name "apk-bot"
           git config user.email "apk-bot@users.noreply.github.com"
-          git add dukkani.apk
-          if git diff --cached --quiet; then echo "no change"; else git commit -m "Publish dukkani.apk from parts" && git push; fi
+          git add dukkani.apk win/resources.neu
+          if git diff --cached --quiet; then echo "no change"; else git commit -m "Publish dukkani.apk and win/resources.neu from parts" && git push; fi
