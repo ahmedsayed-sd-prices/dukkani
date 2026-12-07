@@ -1219,7 +1219,7 @@ function homeSearchHTML() {
     prods.forEach(function (p) {
       var s = stockState(p);
       h += '<button class="prod-row" data-act="edit-product" data-id="' + p.id + '">';
-      h += '<span class="thumb ' + (p.service ? 'svc' : (s === 'ok' ? '' : (s === 'out' ? 'red' : 'amber'))) + '">' + icon(p.service ? 'book' : (p.gas ? 'flame' : 'box')) + '</span>';
+      h += '<span class="thumb" style="' + (p.service ? 'background:#EDF1F7;color:#1B2540' : '') + '">' + icon(p.service ? 'book' : (p.gas ? 'flame' : 'box')) + '</span>';
       h += '<span class="info"><span class="name">' + esc(p.name) + '</span><span class="meta">' + esc(p.unit) + ' · ' + stockLabel(p) + '</span></span>';
       h += '<span class="price"><span class="p">' + num(p.sell) + '<small>' + CURRENCY + '</small></span></span>';
       h += '</button>';
@@ -1300,7 +1300,7 @@ function productsListHTML() {
   list.slice(0, cap).forEach(function (p) {
     var s = productStockState(p);
     h += '<button class="prod-row" data-act="edit-product" data-id="' + p.id + '">';
-    h += '<span class="thumb ' + (s === 'ok' ? '' : (s === 'out' ? 'red' : 'amber')) + '">' + icon(p.gas ? 'flame' : 'box') + '</span>';
+    h += '<span class="thumb' + (p.service ? ' svc' : (s === 'ok' ? '' : (s === 'out' ? ' red' : ' amber'))) + '">' + icon(p.service ? 'book' : (p.gas ? 'flame' : 'box')) + '</span>';
     h += '<span class="info"><span class="name">' + esc(p.name) + '</span>';
     h += '<span class="meta">' + (p.service ? 'خدمة · بدون مخزون' : esc(p.unit) + ' · شراء ' + num(p.buy)) + '</span></span>';
     h += '<span class="price"><span class="p" data-act="quick-price" data-id="' + p.id + '">' + num(p.sell) + '<small>' + CURRENCY + '</small>' + icon('edit', 'pen') + '</span>' +
