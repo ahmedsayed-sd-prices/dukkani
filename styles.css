@@ -1718,3 +1718,49 @@ main { padding-top: 14px; }
   background: #fff; color: var(--ink); font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; }
 .qs-chip:active { background: var(--clay-soft); border-color: var(--clay); }
 .rep-cmp { font-size: 12.5px; font-weight: 700; color: rgba(255, 255, 255, .8); margin-top: 6px; }
+
+/* v36: وضع المستخدم العام + بوابة الأدمن + طلبات العملاء */
+body.user-mode .tabbar { display: none; }
+body.user-mode #main { padding-bottom: 96px; }
+.guest-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 2px 10px; }
+.gt-name { font-size: 13px; font-weight: 700; color: var(--muted); }
+.admin-link { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 11px;
+  border-radius: 10px; border: 1px solid var(--line); background: #fff; color: var(--muted);
+  font: inherit; font-size: 12px; font-weight: 700; }
+.admin-link svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 1.9; fill: none; }
+.welcome { display: flex; align-items: center; gap: 8px; margin: 2px 0 12px; padding: 11px 13px;
+  border-radius: 14px; background: var(--clay-soft); color: var(--clay-d); font-size: 12.5px; font-weight: 700; }
+.welcome svg { width: 16px; height: 16px; flex: 0 0 auto; stroke: currentColor; stroke-width: 1.9; fill: none; }
+.guest-bar { position: fixed; inset-inline: 12px; bottom: 12px; z-index: 40; display: flex; align-items: center;
+  gap: 10px; padding: 10px 12px; border-radius: 18px; background: #fff;
+  box-shadow: 0 10px 30px -12px rgba(16,24,40,.45); border: 1px solid var(--line); }
+.guest-bar .gb-info { flex: 1 1 auto; font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.guest-bar .btn { flex: 0 0 auto; }
+.req-acts { display: flex; gap: 6px; margin-top: 4px; }
+.mini { height: 26px; padding: 0 9px; border-radius: 8px; border: 1px solid var(--line); background: #fff;
+  font: inherit; font-size: 11.5px; font-weight: 700; }
+.mini.ok { color: #177245; border-color: rgba(23,114,69,.35); }
+.mini.no { color: #B42318; border-color: rgba(180,35,24,.3); }
+
+/* v37: كتالوج المستخدم — كروت أنظف وحالة توفر */
+.cat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 6px; }
+.cat-grid { align-items: stretch; }
+.cat-card { min-height: 132px; justify-content: flex-end; position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  padding: 12px; border-radius: 20px; border: 1px solid var(--line); background: #fff; text-align: right;
+  font: inherit; box-shadow: 0 6px 18px -14px rgba(16,24,40,.35); }
+.cat-card.on { border-color: var(--clay); background: var(--clay-soft); }
+.cat-card.off { opacity: .55; }
+.cc-thumb { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px;
+  background: #F2F4F8; color: var(--navy); }
+.cc-thumb svg { width: 20px; height: 20px; stroke: currentColor; stroke-width: 1.7; fill: none; }
+.cat-card.on .cc-thumb { background: #fff; color: var(--clay); }
+.cc-name { font-size: 13.5px; font-weight: 800; color: var(--ink); line-height: 1.35; }
+.cc-price { font-size: 17px; font-weight: 800; color: var(--navy); letter-spacing: -.4px; }
+.cc-price small { font-size: 10.5px; font-weight: 700; opacity: .65; margin-inline-start: 3px; }
+.cc-state { font-size: 10.5px; font-weight: 700; padding: 3px 8px; border-radius: 8px; }
+.cc-state.ok { background: #EAF6EF; color: #177245; }
+.cc-state.low { background: #FFF3E6; color: #B45309; }
+.cc-state.out { background: #FDECEC; color: #B42318; }
+.cc-qty { position: absolute; inset-inline-end: 10px; top: 10px; min-width: 22px; height: 22px; border-radius: 8px;
+  background: var(--clay); color: #fff; font-size: 12px; font-weight: 800; display: grid; place-items: center; padding: 0 5px; }
+.h-count { font-size: 11.5px; font-weight: 700; color: var(--muted); }
