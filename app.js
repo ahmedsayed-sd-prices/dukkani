@@ -455,6 +455,13 @@ function render() {
     default: html = viewHome();
   }
   main.innerHTML = html;
+  if (window.__flashCust) {
+    setTimeout(function () {
+      var el = document.querySelector('.list-row.flash');
+      if (el) el.classList.remove('flash');
+      window.__flashCust = '';
+    }, 2600);
+  }
   markTabs();
   window.scrollTo(0, 0);
   var t = document.getElementById('shopNameTop');
@@ -479,16 +486,53 @@ var histDefer = null;  /* شيت مؤجّل يفتح بعد ما الخطوة ت
 var histTimer = null;
 var prevRoute = 'home';
 
+var navShield = 0;   /* خطوة واحدة محجوزة وقت ما إحنا في شاشة غير الرئيسية */
+var hashIgnore = false;   /* نتجاهل hashchange اللي بييجي من رجوع إحنا تعاملنا معاه */
+var hashIgnoreTimer = null;
+
+function ignoreNextHash() {
+  hashIgnore = true;
+  clearTimeout(hashIgnoreTimer);
+  hashIgnoreTimer = setTimeout(function () { hashIgnore = false; }, 700);
+}
+
+function routeHash() {
+  return '#/' + route.name + (route.param ? '/' + route.param : '');
+}
+
+function fixUrl() {
+  try { history.replaceState({ dukkani: 'route' }, '', routeHash()); } catch (e) {}
+}
+
 function go(name, param) {
   if (histConsume) { histNav = [name, param]; return; }
   applyGo(name, param);
 }
 
+/* التنقل بين الشاشات ما يضيفش خطوات في تاريخ المتصفح:
+   العنوان بيتبدّل بـ replaceState، والرجوع من أي شاشة بيرجع الرئيسية على طول. */
 function applyGo(name, param) {
-  var h = '#/' + name + (param ? '/' + param : '');
   if (route.name !== name) prevRoute = route.name;
-  if (location.hash === h) { route = { name: name, param: param || '' }; render(); }
-  else location.hash = h;
+  route = { name: name, param: param || '' };
+  var h = '#/' + name + (param ? '/' + param : '');
+  try { history.replaceState({ dukkani: 'route' }, '', h); }
+  catch (e) { if (location.hash !== h) location.hash = h; }
+  render();
+  syncShield();
+}
+
+/* خطوة واحدة بس محجوزة للرجوع من أي شاشة للرئيسية */
+function syncShield() {
+  if (route.name !== 'home') {
+    if (!navShield) {
+      try { history.pushState({ dukkani: 'back' }, ''); navShield = 1; } catch (e) { navShield = 0; }
+    }
+  } else if (navShield) {
+    navShield = 0;
+    histConsume++;
+    ignoreNextHash();
+    try { history.back(); armHistTimer(); } catch (e) { histConsume = 0; }
+  }
 }
 
 function armHistTimer() {
@@ -499,6 +543,7 @@ function armHistTimer() {
 }
 
 function drainHist() {
+  fixUrl();
   if (histDefer) { var d = histDefer; histDefer = null; openSheet(d.html, d.opts); return; }
   if (histNav) { var n = histNav; histNav = null; applyGo(n[0], n[1]); }
 }
@@ -508,7 +553,6 @@ function drainHist() {
 function appBack() {
   if (sheetIsOpen()) { closeSheet(); return 'sheet'; }
   if (route.name === 'home') return 'root';
-  if (route.name === 'customer') { go(prevRoute === 'home' ? 'home' : 'debts'); return 'screen'; }
   go('home');
   return 'screen';
 }
@@ -907,7 +951,7 @@ function debtsListHTML() {
   shown.slice(0, cap).forEach(function (c) {
     var b = balanceOf(c.id);
     var last = lastEntryMap()[c.id];
-    h += '<div class="list-row row-actions">';
+    h += '<div class="list-row row-actions' + (window.__flashCust === c.id ? ' flash' : '') + '">';
     h += '<button class="row-main" data-act="open-customer" data-id="' + c.id + '">';
     h += '<span class="thumb' + (b > 0 ? ' red' : '') + '">' + esc((c.name || '؟').slice(0, 1)) + '</span>';
     h += '<span class="grow"><span class="t">' + esc(c.name) + '</span><span class="s">' +
@@ -2363,8 +2407,10 @@ function saveCustomer() {
   var ex = db.customers.filter(function (c) { return normAr(c.name) === normAr(name); })[0];
   var c = ex || { id: uid('c'), name: name, phone: phone, createdAt: Date.now() };
   if (ex) { ex.phone = phone || ex.phone; } else { db.customers.push(c); }
-  saveDB(); closeSheet(); go('customer', c.id);
-  toast(ex ? 'العميل موجود، فتحنا حسابه' : 'تمت إضافة العميل', 'ok');
+  saveDB(); closeSheet();
+  window.__flashCust = c.id;
+  if (route.name !== 'debts') go('debts'); else render();
+  toast(ex ? 'العميل موجود في القائمة' : 'تمت إضافة العميل', 'ok');
 }
 
 function saveLedger(type, customerId) {
@@ -2563,8 +2609,10 @@ function boot() {
   __bootPhase = false;
   parseHash();
   render();
+  syncShield();
   if (window.__migrated) { window.__migrated = false; toast('تم نقل بيانات دكانك القديمة', 'ok'); }
   window.addEventListener('hashchange', function () {
+    if (hashIgnore) { hashIgnore = false; clearTimeout(hashIgnoreTimer); return; }
     if (sheetIsOpen()) { closeSheetDom(); sheetHist = 0; }
     parseHash(); render();
   });
@@ -2575,8 +2623,11 @@ function boot() {
       drainHist();
       return;
     }
+    ignoreNextHash();
     if (sheetIsOpen()) { popSheet(); return; }
-    parseHash(); render();
+    navShield = 0;
+    applyGo('home');
+    return;
   });
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && sheetIsOpen()) { closeSheet(); }
