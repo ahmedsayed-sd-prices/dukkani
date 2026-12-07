@@ -100,6 +100,7 @@ function renderUser() {
   h += '<div class="guest-top"><span class="gt-name">' + esc(db.shop.name || '') + '</span>' +
     '<button class="admin-link" data-act="g-admin" aria-label="دخول الإدارة">' + icon('gear') + 'الأدمن</button></div>';
   h += welcomeHTML();
+  h += '<p class="wa-note">' + icon('wa') + 'الطلب بيوصل للمحل على واتساب</p>';
   h += '<div class="search">' + icon('search') +
     '<input id="q-guest" type="search" placeholder="دوّر على صنف" value="' + esc(guestQ) + '" autocomplete="off">' +
     (guestQ ? '<button class="clr" data-act="g-clear" aria-label="مسح">' + icon('x') + '</button>' : '') + '</div>';
@@ -120,16 +121,17 @@ function guestSubmit() {
   var lines = guestLines();
   if (!lines.length) { toast('اختار صنف واحد على الأقل', 'err'); return; }
   var g = guestProfile();
-  db.requests = db.requests || [];
-  db.requests.push({
+  var req = {
     id: uid('r'), ts: Date.now(), name: g.name, items: lines,
     total: guestTotal(), status: 'new', reply: ''
-  });
+  };
+  db.requests = db.requests || [];
+  db.requests.push(req);
   audit('guest-order', 'طلب من ' + g.name + ' · ' + money0(guestTotal()));
   saveDB();
+  deliverOrderWA(req);
   guestCart = {};
   render();
-  toast('طلبك وصل للمحل باسم ' + g.name, 'ok');
 }
 
 /* ---------- قسم طلبات العملاء في لوحة الإدارة ---------- */
@@ -137,7 +139,7 @@ function requestsSectionHTML() {
   var list = (db.requests || []).slice().sort(function (a, b) { return b.ts - a.ts; });
   var fresh = list.filter(function (r) { return r.status === 'new'; });
   if (!list.length) return '';
-  var h = '<div class="h-sec"><span>طلبات العملاء' + (fresh.length ? ' (' + num(fresh.length) + ' جديد)' : '') + '</span>' +
+  var h = '<div class="h-sec"><span>طلبات العملاء (على هذا الجهاز)' + (fresh.length ? ' (' + num(fresh.length) + ' جديد)' : '') + '</span>' +
     '<button class="h-lnk" data-act="req-all">الكل</button></div>';
   h += '<div class="card list">';
   list.slice(0, 4).forEach(function (r) {
@@ -665,3 +667,111 @@ document.addEventListener('click', function (e) {
     }
   };
 })();
+
+
+/* ---------- v41: تسليم الطلب للمحل على واتساب ---------- */
+function waNumber() {
+  var p = String((db.shop && db.shop.phone) || '0123577469').replace(/[^\d]/g, '');
+  p = p.replace(/^0+/, '');
+  if (p.indexOf('249') !== 0) p = '249' + p;
+  return p;
+}
+function orderText(req) {
+  var t = 'طلب جديد من ' + (req.name || 'زائر') + '\n' + ((db.shop && db.shop.name) || '') + '\n';
+  t += '———————————\n';
+  (req.items || []).forEach(function (it) {
+    t += '• ' + it.name + ' × ' + num(it.qty) + ' ' + (it.unit || '') + ' = ' + num(Math.round(it.sell * it.qty * 100) / 100) + ' ' + CURRENCY + '\n';
+  });
+  t += '———————————\n';
+  t += 'الإجمالي: ' + num(Math.round(req.total)) + ' ' + CURRENCY + '\n';
+  t += isoLtr(arDateShort(req.ts) + ' · ' + arTime(req.ts));
+  return t;
+}
+function orderCanvas(req) {
+  var items = req.items || [];
+  var W = 720, pad = 36, rowH = 62;
+  var H = 330 + items.length * rowH + 240;
+  var c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  var x = c.getContext('2d');
+  x.direction = 'rtl'; x.textAlign = 'right'; x.textBaseline = 'alphabetic';
+  var F = '-apple-system, "Segoe UI", "Noto Naskh Arabic", Tahoma, sans-serif';
+  x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#1B2540'; x.fillRect(0, 0, W, 150);
+  x.fillStyle = '#FFFFFF'; x.font = '700 34px ' + F;
+  x.fillText((db.shop && db.shop.name) || '', W - pad, 66);
+  x.fillStyle = 'rgba(255,255,255,.75)'; x.font = '600 20px ' + F;
+  x.fillText(db.shop && db.shop.phone ? 'هاتف: ' + db.shop.phone : '', W - pad, 104);
+  var y = 205;
+  x.fillStyle = '#B4553A'; x.font = '700 26px ' + F;
+  x.fillText('طلب جديد', W - pad, y);
+  x.fillStyle = '#5B6472'; x.font = '600 19px ' + F;
+  x.textAlign = 'left';
+  x.fillText(arDateShort(req.ts) + ' · ' + arTime(req.ts), pad, y);
+  x.textAlign = 'right';
+  y += 30;
+  x.fillStyle = '#1B2540'; x.font = '700 22px ' + F;
+  x.fillText('الاسم: ' + (req.name || 'زائر'), W - pad, y);
+  y += 20;
+  x.strokeStyle = '#E4E8EE'; x.lineWidth = 2;
+  x.beginPath(); x.moveTo(pad, y); x.lineTo(W - pad, y); x.stroke();
+  y += 42;
+  items.forEach(function (it) {
+    x.fillStyle = '#1B2540'; x.font = '700 22px ' + F; x.textAlign = 'right';
+    x.fillText(String(it.name), W - pad, y);
+    x.fillStyle = '#5B6472'; x.font = '600 17px ' + F;
+    x.fillText(num(it.qty) + ' ' + (it.unit || '') + ' × ' + num(it.sell), W - pad, y + 26);
+    x.fillStyle = '#1B2540'; x.font = '700 22px ' + F; x.textAlign = 'left';
+    x.fillText(num(Math.round(it.sell * it.qty * 100) / 100), pad, y + 10);
+    x.textAlign = 'right';
+    y += rowH;
+  });
+  y += 6;
+  x.strokeStyle = '#E4E8EE'; x.beginPath(); x.moveTo(pad, y); x.lineTo(W - pad, y); x.stroke();
+  y += 50;
+  x.fillStyle = '#1B2540'; x.font = '700 26px ' + F; x.textAlign = 'right';
+  x.fillText('الإجمالي', W - pad, y);
+  x.textAlign = 'left'; x.fillText(num(Math.round(req.total)) + ' ' + CURRENCY, pad, y);
+  x.textAlign = 'right';
+  y += 52;
+  x.fillStyle = '#8A93A3'; x.font = '600 17px ' + F;
+  x.fillText('الطلب وصل من تطبيق ' + ((db.shop && db.shop.name) || ''), W - pad, y);
+  return c;
+}
+function orderBlob(req) {
+  var c = orderCanvas(req);
+  return new Promise(function (res) {
+    if (c.toBlob) c.toBlob(function (b) { res(b); }, 'image/png');
+    else res(null);
+  });
+}
+function deliverOrderWA(req) {
+  var txt = orderText(req);
+  var num2 = waNumber();
+  orderBlob(req).then(function (blob) {
+    var file = null;
+    try { if (blob) file = new File([blob], 'order-' + req.id + '.png', { type: 'image/png' }); } catch (e) {}
+    if (file && navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
+      navigator.share({ files: [file], text: txt }).then(function () {
+        toast('الطلب اتبعت واتساب للمحل', 'ok');
+      }).catch(function () {
+        fallbackOrderWA(blob, txt, num2);
+      });
+    } else {
+      fallbackOrderWA(blob, txt, num2);
+    }
+  });
+}
+function saveBlobAs(blob, name) {
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+}
+function fallbackOrderWA(blob, txt, num2) {
+  if (blob) saveBlobAs(blob, 'order-' + Date.now() + '.png');
+  var url = 'https://wa.me/' + num2 + '?text=' + encodeURIComponent(txt);
+  try { window.open(url, '_blank'); } catch (e) { location.href = url; }
+  toast('نزّلنا صورة الطلب — ابعتها في واتساب المحل', 'ok');
+}
