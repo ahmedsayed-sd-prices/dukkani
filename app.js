@@ -125,8 +125,15 @@ function sameAsDemoSeed(d) {
 
 function hasRecords(d) {
   if (!d) return false;
-  return !!((d.products || []).length || (d.sales || []).length ||
-    (d.customers || []).length || (d.entries || []).length || (d.orders || []).length);
+  if ((d.products || []).length || (d.sales || []).length || (d.customers || []).length ||
+    (d.entries || []).length || (d.orders || []).length) return true;
+  /* اسم الدكان أو رقمه لو اتغير، دي بيانات حقيقية: ما نعتبر الدكان فاضي */
+  var sh = d.shop || {};
+  var nm = String(sh.name || '').trim();
+  var ph = String(sh.phone || '').trim();
+  if (nm && nm !== 'دكان النيل' && nm !== 'دكاني') return true;
+  if (ph && ph !== '+249910001001') return true;
+  return false;
 }
 
 function saveDB() {
@@ -163,11 +170,22 @@ function readLegacyPayload() {
   try { return normalize(d); } catch (e) { return null; }
 }
 
+function payloadSig(leg) {
+  try {
+    var t = JSON.stringify(leg);
+    return t.length + ':' + t.slice(0, 40) + ':' + t.slice(-40);
+  } catch (e) { return ''; }
+}
+
 function adoptLegacyIfAny() {
   var leg = readLegacyPayload();
   if (!leg) return;
   try { localStorage.removeItem(LEGACY_KEY); } catch (e) {}
   try { window.__DUKKANI_LEGACY__ = null; } catch (e) {}
+  var sig = payloadSig(leg);
+  var dismissed = null;
+  try { dismissed = localStorage.getItem('dukkani.legacy.dismissed'); } catch (e) {}
+  if (sig && dismissed === sig) return;   /* المستخدم شافها وقرر قبل كده */
   if (!hasRecords(leg)) return;
   if (!hasRecords(db)) {
     if (!leg.shop || !leg.shop.name) leg.shop = db.shop;
@@ -189,6 +207,10 @@ function keptLegacy() {
 }
 
 function dropKeptLegacy() {
+  var kept = keptLegacy();
+  if (kept) {
+    try { localStorage.setItem('dukkani.legacy.dismissed', payloadSig(kept)); } catch (e) {}
+  }
   try { localStorage.removeItem(KEPT_KEY); } catch (e) {}
 }
 
@@ -2346,7 +2368,28 @@ function exportBackup() {
   toast('تم تصدير نسخة احتياطية', 'ok');
 }
 
+/* نقاط دخول لغلاف الأندرويد: الغلاف يقرأ الملف ويرسل النص هنا،
+   أو ينادي DukkaniFile.pick() ويرجع بالنتيجة على dukkaniImportText. */
+window.dukkaniImportText = function (text) {
+  try { importSheet(String(text || '')); } catch (e) { toast('ما قدرنا نقرأ الملف', 'err'); }
+};
+window.dukkaniImportBase64 = function (b64) {
+  try {
+    var bin = atob(String(b64 || ''));
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    window.dukkaniImportText(new TextDecoder('utf-8').decode(bytes));
+  } catch (e) { toast('ما قدرنا نقرأ الملف', 'err'); }
+};
+window.Dukkani = window.Dukkani || {};
+window.Dukkani.importText = window.dukkaniImportText;
+window.Dukkani.importBase64 = window.dukkaniImportBase64;
+
 function pickImportFile() {
+  var bridge = window.DukkaniFile || window.AndroidFile;
+  if (bridge && typeof bridge.pick === 'function') {
+    try { bridge.pick(); return; } catch (e) { /* نرجع للمتصفح */ }
+  }
   var inp = document.createElement('input');
   inp.type = 'file';
   inp.accept = '.json,application/json';
