@@ -1793,3 +1793,6 @@ body.user-mode #main { padding-bottom: 96px; }
 .q4 svg { width: 19px; height: 19px; stroke: var(--navy); stroke-width: 1.8; fill: none; }
 .q4:active { background: var(--clay-soft); border-color: var(--clay); }
 .thumb.svc { background: #EDF1F7; }
+.wa-note { display: flex; align-items: center; gap: 6px; justify-content: center; font-size: 12.5px;
+  color: var(--muted, #6B7385); margin: 2px 0 8px; }
+.wa-note svg { width: 15px; height: 15px; fill: #25D366; }
