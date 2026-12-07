@@ -359,10 +359,10 @@ function viewHome() {
 
   /* quick actions */
   h += '<div class="quick">';
-  h += '<button class="q-main" data-act="go-sell"><span class="qic">' + icon('cart') + '</span>بيع سريع</button>';
   h += '<button data-act="new-product"><span class="qic">' + icon('plus') + '</span>صنف جديد</button>';
   h += '<button data-act="new-customer"><span class="qic">' + icon('user') + '</span>عميل جديد</button>';
   h += '<button data-act="price-list"><span class="qic amber">' + icon('wa') + '</span>الأسعار</button>';
+  h += '<button data-act="print-report"><span class="qic">' + icon('print') + '</span>تقرير اليوم</button>';
   h += '</div>';
 
   /* gas card */
@@ -503,10 +503,25 @@ function viewSell() {
   return h;
 }
 
+function lastSoldMap() {
+  var m = {};
+  db.sales.forEach(function (s) {
+    (s.items || []).forEach(function (i) {
+      if (!m[i.id] || s.ts > m[i.id]) m[i.id] = s.ts;
+    });
+  });
+  return m;
+}
+
 function sellGridHTML() {
   var q = normAr(ui.sellQ);
   var list = db.products.filter(function (p) { return !q || normAr(p.name).indexOf(q) >= 0; });
-  list.sort(function (a, b) { return (b.share ? 1 : 0) - (a.share ? 1 : 0) || a.name.localeCompare(b.name, 'ar'); });
+  var sold = lastSoldMap();
+  list.sort(function (a, b) {
+    var sa = sold[a.id] || 0, sb = sold[b.id] || 0;
+    if (sa !== sb) return sb - sa;                       /* اللي اتباع قريب أول */
+    return (b.share ? 1 : 0) - (a.share ? 1 : 0) || a.name.localeCompare(b.name, 'ar');
+  });
   if (!list.length) {
     return '<div class="card empty">' + icon('box') + (db.products.length
       ? 'ما في صنف بهذا الاسم.'
@@ -660,7 +675,11 @@ function viewCustomer(id) {
     '<div class="big' + (bal > 0 ? ' red' : '') + '">' + money0(Math.abs(bal)) + '</div>' +
     '<div class="sub">' + (bal > 0 ? 'دين مستحق' : (bal < 0 ? 'دفع زيادة' : 'مسدد بالكامل')) + '</div></div>';
 
-  h += '<div class="row-3" style="margin-top:12px">';
+  if (bal > 0) {
+    h += '<button class="btn btn-primary btn-block" style="margin-top:12px" data-act="settle-all" data-id="' + c.id + '">' +
+      icon('check') + 'سدد الكل ' + money0(bal) + '</button>';
+  }
+  h += '<div class="row-3" style="margin-top:10px">';
   h += '<button class="btn btn-sm btn-quiet" data-act="add-charge" data-id="' + c.id + '">' + icon('plus') + 'دين</button>';
   h += '<button class="btn btn-sm btn-quiet" data-act="add-payment" data-id="' + c.id + '">' + icon('cash') + 'سداد</button>';
   h += '<button class="btn btn-sm btn-quiet" data-act="print-statement" data-id="' + c.id + '">' + icon('print') + 'كشف</button>';
@@ -826,6 +845,7 @@ function productFormSheet(id) {
   }
   h += '<div class="sheet-actions">';
   h += '<button class="btn btn-primary btn-block" data-act="save-product" data-id="' + (id || '') + '">' + icon('check') + 'حفظ</button>';
+  if (isNew) h += '<button class="btn btn-quiet btn-block" data-act="save-product" data-id="" data-again="1">' + icon('plus') + 'حفظ وأضف صنف ثاني</button>';
   if (!isNew) h += '<button class="btn btn-block" style="color:var(--red)" data-act="delete-product" data-id="' + id + '">' + icon('trash') + 'حذف الصنف</button>';
   h += '</div></div>';
   openSheet(h);
@@ -918,9 +938,17 @@ function printSheet(kind, id) {
   var h = sheetHead('حجم الطباعة');
   h += '<div class="sheet-body">';
   h += '<p class="muted" style="font-size:14px">اختر حجم الورق. الطابعة الحرارية في الدكان غالباً ٥٨ أو ٨٠ ملم، والورق العادي A4.</p>';
-  h += '<button class="btn btn-quiet btn-block" data-act="do-print" data-kind="' + kind + '" data-id="' + id + '" data-size="58">ورق حراري ٥٨ ملم</button>';
-  h += '<button class="btn btn-quiet btn-block" data-act="do-print" data-kind="' + kind + '" data-id="' + id + '" data-size="80">ورق حراري ٨٠ ملم</button>';
-  h += '<button class="btn btn-quiet btn-block" data-act="do-print" data-kind="' + kind + '" data-id="' + id + '" data-size="a4">ورق عادي A4</button>';
+  var last = (db.settings && db.settings.paperSize) || '80';
+  var sizes = [
+    { v: '58', t: 'ورق حراري ٥٨ ملم' },
+    { v: '80', t: 'ورق حراري ٨٠ ملم' },
+    { v: 'a4', t: 'ورق عادي A4' }
+  ];
+  sizes.sort(function (a, b) { return (b.v === last) - (a.v === last); });
+  sizes.forEach(function (o) {
+    h += '<button class="btn ' + (o.v === last ? 'btn-primary' : 'btn-quiet') + ' btn-block" data-act="do-print" data-kind="' + kind + '" data-id="' + id + '" data-size="' + o.v + '">' +
+      o.t + (o.v === last ? ' · آخر مرة' : '') + '</button>';
+  });
   h += '<button class="btn btn-ghost btn-block" data-act="close-sheet">إلغاء</button>';
   h += '</div>';
   openSheet(h);
@@ -1322,7 +1350,7 @@ document.addEventListener('click', function (e) {
     case 'edit-product': productFormSheet(id); break;
     case 'filter': ui.filter = val; render(); break;
     case 'clear-q': ui.q = ''; render(); break;
-    case 'save-product': saveProduct(id); break;
+    case 'save-product': window.__saveAgain = t.dataset.again === '1'; saveProduct(id); break;
     case 'delete-product': {
       var prod = productById(id);
       confirmSheet('حذف الصنف', 'تأكد من حذف «' + esc(prod ? prod.name : '') + '»؟ الفواتير القديمة تبقى زي ما هي.',
@@ -1348,7 +1376,11 @@ document.addEventListener('click', function (e) {
     case 'print-receipt': printSheet('receipt', id); break;
     case 'print-statement': printSheet('statement', id); break;
     case 'print-report': printSheet('report', ''); break;
-    case 'do-print': doPrint(t.dataset.kind, t.dataset.id, t.dataset.size); break;
+    case 'do-print':
+      db.settings.paperSize = t.dataset.size;
+      saveDB();
+      doPrint(t.dataset.kind, t.dataset.id, t.dataset.size);
+      break;
 
     /* debts */
     case 'debt-tab': ui.debtTab = val; render(); break;
@@ -1357,6 +1389,14 @@ document.addEventListener('click', function (e) {
     case 'save-customer': saveCustomer(); break;
     case 'add-charge': ledgerSheet('charge', id); break;
     case 'add-payment': ledgerSheet('payment', id); break;
+    case 'settle-all':
+      var cbal = balanceOf(id);
+      if (cbal <= 0) { toast('الحساب مسدد', 'ok'); break; }
+      confirmSheet('سدد الكل', 'نسجّل سداد ' + money0(cbal) + ' ويصفّى حساب العميل.', 'سجّل السداد', function () {
+        db.entries.push({ id: uid('e'), customerId: id, ts: Date.now(), type: 'payment', amount: cbal, note: 'سداد كامل' });
+        saveDB(); render(); toast('تم تسجيل السداد', 'ok');
+      });
+      break;
     case 'save-ledger': saveLedger(t.dataset.type, id); break;
 
     /* orders */
@@ -1396,6 +1436,7 @@ document.addEventListener('click', function (e) {
 
     /* price list */
     case 'price-list': priceListSheet(); break;
+    case 'print-report': printSheet('report', ''); break;
     case 'wa-send': {
       var text = priceListText();
       var url = 'https://wa.me/?text=' + encodeURIComponent(text);
@@ -1415,22 +1456,29 @@ document.addEventListener('click', function (e) {
 });
 
 /* input / change */
+var __searchTimer = null;
 document.addEventListener('input', function (e) {
   var t = e.target;
   var k = t.dataset ? t.dataset.input : '';
-  if (k === 'q-products') {
-    ui.q = t.value;
-    var box = document.getElementById('products-list');
-    if (box) box.innerHTML = productsListHTML();
-  } else if (k === 'q-sell') {
-    ui.sellQ = t.value;
-    var g = document.getElementById('sell-grid');
-    if (g) g.innerHTML = sellGridHTML();
-  } else if (k === 'q-debts') {
-    ui.debtQ = t.value;
-    var dl = document.getElementById('debts-list');
-    if (dl) dl.innerHTML = debtsListHTML();
-  }
+  if (!k) return;
+  var v = t.value;
+  /* البحث يتأخر شوية عشان ما نعيد رسم القائمة مع كل حرف على الجوال */
+  if (__searchTimer) clearTimeout(__searchTimer);
+  __searchTimer = setTimeout(function () {
+    if (k === 'q-products') {
+      ui.q = v;
+      var box = document.getElementById('products-list');
+      if (box) box.innerHTML = productsListHTML();
+    } else if (k === 'q-sell') {
+      ui.sellQ = v;
+      var g = document.getElementById('sell-grid');
+      if (g) g.innerHTML = sellGridHTML();
+    } else if (k === 'q-debts') {
+      ui.debtQ = v;
+      var dl = document.getElementById('debts-list');
+      if (dl) dl.innerHTML = debtsListHTML();
+    }
+  }, 140);
 });
 
 document.addEventListener('change', function (e) {
@@ -1494,7 +1542,13 @@ function saveProduct(id) {
       share: false, createdAt: Date.now()
     });
   }
-  saveDB(); closeSheet(); render(); toast('تم حفظ الصنف', 'ok');
+  saveDB();
+  var again = !id && document.querySelector('[data-act="save-product"][data-again]') &&
+    window.__saveAgain === true;
+  closeSheet();
+  render();
+  toast('تم حفظ الصنف', 'ok');
+  if (again) { window.__saveAgain = false; setTimeout(function () { productFormSheet(); }, 260); }
 }
 
 function saveGasPrice() {
