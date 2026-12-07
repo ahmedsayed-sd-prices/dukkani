@@ -1459,3 +1459,139 @@ main { padding: 18px 16px calc(var(--tab-h) + 34px); }
 .rep-tile b.red { color: var(--red); }
 .rep-tile b.amber { color: var(--amber); }
 .shift-line { font-size: 12.5px; opacity: .8; margin-top: 6px; }
+
+/* ---------- v30: مقاس أنظف (أصغر شوية زي إيكو) + شبكة 8px + أيقونات موحّدة ---------- */
+:root {
+  --muted: #5A6472;          /* رمادي مقروء بدل الباهت */
+  --line: #E4E8EE;
+  --r: 14px;
+  --r-sm: 11px;
+  --r-lg: 18px;
+  --sp: 8px;
+}
+body { font-size: 15px; line-height: 1.5; }
+
+/* الهيدر */
+.topbar-in { padding: 10px 16px; }
+.brand { gap: 10px; }
+.brand-mark { width: 32px; height: 32px; border-radius: 10px; }
+.brand-mark svg { width: 18px; height: 18px; stroke-width: 1.8; }
+.brand-text b { font-size: 15px; letter-spacing: -.2px; max-width: 62vw; }
+.brand-text small { font-size: 10.5px; letter-spacing: .1px; }
+.topbar .icon-btn { width: 38px; height: 38px; border-radius: 10px; }
+.topbar .icon-btn svg { width: 18px; height: 18px; stroke-width: 1.8; }
+
+main { padding: 16px 16px calc(var(--tab-h) + 28px); }
+
+/* العناوين والأقسام */
+.hello { margin: 0 2px 14px; }
+.hello h1 { font-size: 20px; letter-spacing: -.4px; line-height: 1.3; }
+.hello .date { font-size: 11.5px; margin-top: 2px; }
+.h-sec {
+  font-size: 11.5px; letter-spacing: .5px; color: #6F7A8A;
+  margin: 24px 2px 8px; font-weight: 700;
+}
+.h-sec a, .h-sec button { font-size: 12px; }
+
+/* البطاقات والصفوف */
+.card { border-radius: var(--r); }
+.list-row { padding: 12px 14px; gap: 12px; }
+.list-row .t { font-size: 14px; letter-spacing: -.1px; }
+.list-row .s { font-size: 11.5px; margin-top: 2px; }
+.list-row .end .amt { font-size: 14.5px; letter-spacing: -.3px; font-variant-numeric: tabular-nums; }
+.thumb { width: 38px; height: 38px; border-radius: 10px; }
+.thumb svg { width: 17px; height: 17px; stroke-width: 1.8; }
+
+/* الأزرار */
+.btn { font-size: 14.5px; min-height: 48px; border-radius: 12px; gap: 8px; font-weight: 700; }
+.btn svg { width: 17px; height: 17px; stroke-width: 1.9; }
+.btn-sm { font-size: 13px; min-height: 42px; padding: 0 12px; border-radius: 11px; }
+.btn-sm svg { width: 15px; height: 15px; }
+.icon-btn { width: 40px; height: 40px; border-radius: 10px; }
+.icon-btn svg { width: 19px; height: 19px; stroke-width: 1.8; }
+.back-btn { width: 38px; height: 38px; border-radius: 10px; }
+.back-btn svg { width: 18px; height: 18px; stroke-width: 1.8; }
+.act-btn {
+  width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center;
+  border: 1px solid var(--line); background: #fff; color: var(--navy); flex: none;
+}
+.act-btn svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 1.8; }
+.act-btn:active { background: var(--navy-soft); }
+.act-btn.is-off { opacity: .38; pointer-events: none; }
+
+/* كارت اليوم */
+.counter-lbl { font-size: 11.5px; letter-spacing: .2px; }
+.counter-val { font-size: 28px; letter-spacing: -1.1px; }
+.counter-val small { font-size: 12px; }
+.crt span { font-size: 10.5px; }
+.crt b { font-size: 13.5px; letter-spacing: -.2px; }
+.crt i { font-size: 9.5px; }
+
+/* الأصناف والبيع */
+.prod-row { padding: 12px 14px; }
+.prod-row .name { font-size: 14px; }
+.prod-row .meta { font-size: 11px; }
+.prod-row .price .p { font-size: 14.5px; }
+.sell-card { padding: 10px 12px; min-height: 76px; border-radius: 12px; }
+.sell-card .n { font-size: 13px; }
+.sell-card .p { font-size: 14.5px; }
+.sell-card .st { font-size: 10px; }
+
+/* العميل والديون */
+.cust-head h1 { font-size: 18px; letter-spacing: -.3px; }
+.cust-head .s { font-size: 11.5px; }
+.balance-card { border-radius: var(--r); }
+.balance-card .big { font-size: 27px; letter-spacing: -1.2px; }
+.balance-card .lbl { font-size: 11px; }
+.balance-card .sub { font-size: 11px; }
+.entry { padding: 12px 14px; }
+.entry .b .t { font-size: 14px; }
+.entry .b .s { font-size: 11px; }
+.entry .e .a { font-size: 14.5px; font-variant-numeric: tabular-nums; }
+.entry .e .bal { font-size: 10.5px; }
+
+/* التقارير */
+.rcard h3 { font-size: 11px; letter-spacing: .5px; color: #6F7A8A; }
+.kv { font-size: 13px; padding: 10px 0; }
+.kv b { font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.bar-row .top { font-size: 12.5px; }
+
+/* النوافذ والحقول */
+.sheet { border-radius: 20px 20px 0 0; padding: 8px 16px calc(20px + env(safe-area-inset-bottom)); }
+.sheet-head h2 { font-size: 16px; letter-spacing: -.2px; }
+.sheet-head { margin-bottom: 12px; }
+.field > label { font-size: 11px; letter-spacing: .2px; }
+.field input, .field select { height: 46px; font-size: 14px; border-radius: 10px; }
+.field .hint { font-size: 11px; }
+.calc-line { font-size: 13px; }
+.calc-line b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.payseg button { font-size: 13px; min-height: 50px; border-radius: 11px; }
+.toast-in { font-size: 12.5px; border-radius: 10px; padding: 10px 14px; }
+
+/* الشريط السفلي */
+.tabbar-in { height: 62px; }
+.tab { font-size: 10px; gap: 3px; padding-bottom: 7px; }
+.tab svg { width: 20px; height: 20px; stroke-width: 1.8; }
+
+/* متفرقات */
+.fab { font-size: 13px; height: 48px; border-radius: 12px; }
+.cartbar { border-radius: 12px; }
+.cartbar .tot b { font-size: 17px; }
+.cartbar .tot span { font-size: 11px; }
+.cartbar .go { font-size: 13.5px; border-radius: 10px; }
+.gas-ic svg { width: 19px; height: 19px; }
+.gbtn { font-size: 12.5px; }
+.legacy-banner { border-radius: 12px; }
+.legacy-banner svg { width: 17px; height: 17px; }
+.search { height: 42px; border-radius: 11px; }
+.search input { font-size: 13.5px; }
+.search svg { width: 18px; height: 18px; }
+.empty { font-size: 12.5px; padding: 26px 16px; }
+.empty svg { width: 32px; height: 32px; }
+.pill { font-size: 10.5px; padding: 3px 8px; border-radius: 7px; }
+.bc-holder { height: 68px; }
+
+/* v31: تنفّس أعلى الشاشة */
+.topbar-in { padding: 12px 16px; }
+.cust-head { margin-top: 2px; }
+main { padding-top: 18px; }
