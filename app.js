@@ -352,7 +352,7 @@ function viewHome() {
   h += '<button data-act="go-sell"><span class="qic">' + icon('cart') + '</span>بيع سريع</button>';
   h += '<button data-act="new-product"><span class="qic amber">' + icon('plus') + '</span>صنف جديد</button>';
   h += '<button data-act="new-customer"><span class="qic">' + icon('user') + '</span>عميل جديد</button>';
-  h += '<button data-act="price-list"><span class="qic amber">' + icon('wa') + '</span>قائمة الأسعار</button>';
+  h += '<button data-act="price-list"><span class="qic amber">' + icon('wa') + '</span>الأسعار</button>';
   h += '</div>';
 
   if (db.sample) {
