@@ -1429,3 +1429,22 @@ main { padding: 18px 16px calc(var(--tab-h) + 34px); }
 .info-row:last-child { border-bottom: 0; }
 .info-row .lbl { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 2px; }
 .info-row .val { display: block; font-size: 15.5px; font-weight: 700; overflow-wrap: anywhere; }
+
+/* ما في أنيميشن لما الشيت يتحدّث وهو مفتوح — عشان الشاشة ما ترجفش */
+.sheet.no-anim { animation: none; }
+
+/* شاشة التقارير: رقم كبير وأربع بطاقات صغيرة */
+.rep-hero { background: var(--navy); color: #fff; border-radius: 20px; padding: 18px 18px 16px; margin-bottom: 12px; }
+.rep-lbl { font-size: 13px; opacity: .75; }
+.rep-big { display: flex; align-items: baseline; gap: 6px; margin: 4px 0 2px; }
+.rep-big .num { font-size: 40px; font-weight: 800; letter-spacing: -1px; }
+.rep-big small { font-size: 14px; opacity: .8; }
+.rep-sub { font-size: 12.5px; opacity: .7; }
+.rep-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.rep-tile { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; }
+.rep-tile span { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
+.rep-tile b { font-size: 18px; font-weight: 800; }
+.rep-tile b.green { color: var(--green); }
+.rep-tile b.red { color: var(--red); }
+.rep-tile b.amber { color: var(--amber); }
+.shift-line { font-size: 12.5px; opacity: .8; margin-top: 6px; }
