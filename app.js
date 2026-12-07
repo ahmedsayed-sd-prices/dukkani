@@ -711,7 +711,7 @@ function viewCustomer(id) {
       h += '<span class="dot"></span>';
       h += '<span class="b"><span class="t">' + (isPay ? 'سداد' : 'دين') + (e.note ? ' · ' + esc(e.note) : '') + '</span>' +
         '<span class="s">' + arDateShort(e.ts) + ' · ' + arTime(e.ts) + '</span></span>';
-      h += '<span class="e"><span class="a ' + (isPay ? 'green' : 'red') + '">' + (isPay ? '-' : '+') + money0(e.amount) + '</span>' +
+      h += '<span class="e"><span class="a ' + (isPay ? 'green' : 'red') + '">' + '<span class="iso">' + (isPay ? '-' : '+') + num(Math.round(e.amount)) + '</span> ' + CURRENCY + '</span>' +
         '<span class="bal">الرصيد ' + money0(r.bal) + '</span></span>';
       h += '</div>';
     });
