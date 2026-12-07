@@ -49,14 +49,16 @@ function userGridHTML() {
   if (!list.length) {
     return '<div class="card empty">' + icon('box') + (all.length ? 'ما في صنف بهذا الاسم.' : 'المحل لسه ما أضاف أصناف.') + '</div>';
   }
-  var have = list.filter(function (p) { return stockState(p) !== 'out'; });
-  var gone = list.filter(function (p) { return stockState(p) === 'out'; });
+  var have = list.filter(function (p) { return !isService(p) && stockState(p) !== 'out'; });
+  var gone = list.filter(function (p) { return !isService(p) && stockState(p) === 'out'; });
+  var svcs = list.filter(function (p) { return isService(p); });
   function card(p) {
     var s = stockState(p);
     var n = guestCart[p.id] || 0;
     var cls = 'cat-card' + (n ? ' on' : '') + (s === 'out' ? ' off' : '');
     return '<button class="' + cls + '" data-act="g-add" data-id="' + p.id + '"' + (s === 'out' ? ' disabled' : '') + '>' +
-      '<span class="cc-thumb">' + icon(p.gas ? 'flame' : 'box') + '</span>' +
+      '<span class="cc-thumb" style="background:' + avatarFor(p.name).color + ';color:#fff">' +
+      '<b>' + esc(avatarFor(p.name).ch) + '</b></span>' +
       (n ? '<span class="cc-qty">' + num(n) + '</span>' : '') +
       '<span class="cc-name">' + esc(p.name) + '</span>' +
       '<span class="cc-price">' + num(p.sell) + '<small>' + CURRENCY + '</small></span>' +
@@ -67,6 +69,18 @@ function userGridHTML() {
   if (have.length) {
     h += '<div class="h-sec"><span>' + (q ? 'نتيجة البحث' : 'الأصناف المتوفرة') + '</span><span class="h-count">' + num(have.length) + ' صنف</span></div>';
     h += '<div class="cat-grid">' + have.map(card).join('') + '</div>';
+  }
+  if (svcs.length) {
+    h += '<div class="h-sec"><span>خدمات</span><span class="h-count">' + num(svcs.length) + '</span></div>';
+    h += '<div class="cat-grid">' + svcs.map(function (p) {
+      var n = guestCart[p.id] || 0;
+      return '<button class="cat-card' + (n ? ' on' : '') + '" data-act="g-add" data-id="' + p.id + '">' +
+        '<span class="cc-thumb" style="background:' + avatarFor(p.name).color + ';color:#fff"><b>' + esc(avatarFor(p.name).ch) + '</b></span>' +
+        (n ? '<span class="cc-qty">' + num(n) + '</span>' : '') +
+        '<span class="cc-name">' + esc(p.name) + '</span>' +
+        '<span class="cc-price">' + num(p.sell) + '<small>' + CURRENCY + '</small></span>' +
+        '<span class="cc-state ok">خدمة</span></button>';
+    }).join('') + '</div>';
   }
   if (gone.length) {
     h += '<div class="h-sec"><span>خلصان</span><span class="h-count">' + num(gone.length) + '</span></div>';
@@ -502,3 +516,152 @@ function requestToInvoice(id) {
   saveDB(); clearCaches(); render();
   toast('اتعملت فاتورة رقم ' + sale.no + ' من طلب ' + r.name, 'ok');
 }
+
+/* ---------- v40: فاتورة واتساب كصورة (canvas → PNG → Web Share) ---------- */
+function invoiceShortText(s) {
+  var shop = (db.shop && db.shop.name) || '';
+  return shop + ' — فاتورة رقم ' + s.no + ' · ' + money0(s.total) + ' · ' + arDateShort(s.ts) + ' ' + arTime(s.ts);
+}
+function invoiceCanvas(s) {
+  var items = s.items || [];
+  var W = 720, pad = 36;
+  var rowH = 62;
+  var H = 300 + items.length * rowH + 260;
+  var c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  var x = c.getContext('2d');
+  x.direction = 'rtl'; x.textAlign = 'right'; x.textBaseline = 'alphabetic';
+  var F = '-apple-system, "Segoe UI", "Noto Naskh Arabic", Tahoma, sans-serif';
+  /* خلفية */
+  x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, W, H);
+  /* شريط علوي */
+  x.fillStyle = '#1B2540'; x.fillRect(0, 0, W, 150);
+  x.fillStyle = '#FFFFFF'; x.font = '700 34px ' + F;
+  x.fillText((db.shop && db.shop.name) || '', W - pad, 66);
+  x.fillStyle = 'rgba(255,255,255,.75)'; x.font = '600 20px ' + F;
+  x.fillText(db.shop && db.shop.phone ? 'هاتف: ' + db.shop.phone : '', W - pad, 104);
+  /* بيانات الفاتورة */
+  var y = 205;
+  x.fillStyle = '#1B2540'; x.font = '700 24px ' + F;
+  x.fillText('فاتورة رقم ' + s.no, W - pad, y);
+  x.fillStyle = '#5B6472'; x.font = '600 19px ' + F;
+  x.fillText(arDateShort(s.ts) + ' · ' + arTime(s.ts) + ' · ' + payLabel(s.pay), pad + 200, y);
+  y += 26;
+  x.strokeStyle = '#E4E8EE'; x.lineWidth = 2;
+  x.beginPath(); x.moveTo(pad, y); x.lineTo(W - pad, y); x.stroke();
+  y += 40;
+  /* الأصناف */
+  items.forEach(function (it) {
+    x.fillStyle = '#1B2540'; x.font = '700 22px ' + F;
+    x.fillText(String(it.name), W - pad, y);
+    x.fillStyle = '#5B6472'; x.font = '600 17px ' + F;
+    x.fillText(num(it.qty) + ' ' + (it.unit || '') + ' × ' + num(it.sell), W - pad, y + 26);
+    x.fillStyle = '#1B2540'; x.font = '700 22px ' + F;
+    x.textAlign = 'left';
+    x.fillText(num(Math.round(it.sell * it.qty * 100) / 100), pad, y + 10);
+    x.textAlign = 'right';
+    y += rowH;
+  });
+  y += 6;
+  x.strokeStyle = '#E4E8EE'; x.beginPath(); x.moveTo(pad, y); x.lineTo(W - pad, y); x.stroke();
+  y += 46;
+  if (s.discount) {
+    x.fillStyle = '#5B6472'; x.font = '600 19px ' + F; x.fillText('خصم', W - pad, y);
+    x.textAlign = 'left'; x.fillText('- ' + num(s.discount), pad, y); x.textAlign = 'right';
+    y += 32;
+  }
+  x.fillStyle = '#1B2540'; x.font = '800 30px ' + F;
+  x.fillText('الإجمالي', W - pad, y);
+  x.textAlign = 'left'; x.fillText(num(s.total) + ' ' + CURRENCY, pad, y); x.textAlign = 'right';
+  y += 44;
+  var cust = s.customerId ? customerById(s.customerId) : null;
+  var who = cust ? cust.name : (s.guestName || '');
+  if (who) {
+    x.fillStyle = '#5B6472'; x.font = '600 19px ' + F;
+    x.fillText('العميل: ' + who, W - pad, y); y += 30;
+  }
+  if (s.pay === 'credit' && cust) {
+    x.fillStyle = '#B42318'; x.font = '700 20px ' + F;
+    x.fillText('الباقي عليه: ' + num(balanceOf(cust.id)) + ' ' + CURRENCY, W - pad, y); y += 30;
+  }
+  /* تذييل */
+  x.fillStyle = '#C2542B'; x.font = '700 22px ' + F;
+  x.fillText('شكراً لزيارتكم', W - pad, H - 60);
+  x.fillStyle = '#98A0AE'; x.font = '600 16px ' + F;
+  x.fillText('دكاني — إدارة المحل', W - pad, H - 30);
+  return c;
+}
+function shareInvoiceImage(saleId) {
+  var s = db.sales.filter(function (x) { return x.id === saleId; })[0];
+  if (!s) return;
+  var text = invoiceShortText(s);
+  var c = invoiceCanvas(s);
+  function done(blob) {
+    try {
+      var file = new File([blob], 'invoice-' + s.no + '.png', { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file], text: text }).then(function () {
+          toast('اتفتحت المشاركة — اختار واتساب', 'ok');
+        }).catch(function () { saveBlob(blob, s); });
+      } else saveBlob(blob, s);
+    } catch (e) { saveBlob(blob, s); }
+  }
+  if (c.toBlob) c.toBlob(done, 'image/png');
+  else { toast('المتصفح ما بيدعم الصور', 'err'); }
+}
+function saveBlob(blob, s) {
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url; a.download = 'invoice-' + s.no + '.png';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  copyText(invoiceShortText(s));
+  toast('نزلت صورة الفاتورة + نسخت النص — ابعتها في واتساب', 'ok');
+}
+
+/* ---------- v40: قسم الخدمات ---------- */
+function isService(p) { return !!(p && p.service); }
+function servicesList() { return db.products.filter(function (p) { return isService(p) && p.available !== false; }); }
+
+/* ---------- v40: أفاتار بلون ثابت لكل صنف ---------- */
+var AV_COLORS = ['#1B2540', '#C2542B', '#177245', '#7C3AED', '#0F766E', '#B45309', '#1D4ED8', '#BE123C'];
+function avatarFor(name) {
+  var s = String(name || ''), h = 0;
+  for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 9973;
+  return { ch: s.trim().slice(0, 1) || '؟', color: AV_COLORS[h % AV_COLORS.length] };
+}
+
+/* ---------- v40: أزرار سريعة في لوحة الإدارة ---------- */
+function adminQuickHTML() {
+  var h = '<div class="quick-4">';
+  h += '<button class="q4" data-act="go-sell">' + icon('cart') + '<span>بيع سريع</span></button>';
+  h += '<button class="q4" data-act="new-product">' + icon('box') + '<span>صنف جديد</span></button>';
+  h += '<button class="q4" data-act="new-customer">' + icon('user') + '<span>عميل جديد</span></button>';
+  h += '<button class="q4" data-act="export">' + icon('download') + '<span>نسخة احتياطية</span></button>';
+  h += '</div>';
+  return h;
+}
+
+/* ---------- v40: ربط ---------- */
+document.addEventListener('click', function (e) {
+  var el = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
+  if (!el) return;
+  var act = el.dataset.act, id = el.dataset.id || '';
+  if (act === 'wa-image') { e.preventDefault(); e.stopPropagation(); shareInvoiceImage(id); }
+  else if (act === 'go-sell') { e.preventDefault(); e.stopPropagation(); go('sell'); }
+}, true);
+
+/* إدراج زر الصورة في شيت الفاتورة + الأزرار السريعة في الرئيسية */
+(function () {
+  var oldAdmin = renderAdmin;
+  renderAdmin = function () {
+    oldAdmin();
+    if (route.name === 'home') {
+      var main = document.getElementById('main');
+      if (!main || main.querySelector('.quick-4')) return;
+      var host = main.querySelector('.counter') || main.querySelector('.counter-card') || main.firstElementChild;
+      if (host) host.insertAdjacentHTML('afterend', adminQuickHTML());
+      else main.insertAdjacentHTML('afterbegin', adminQuickHTML());
+    }
+  };
+})();
