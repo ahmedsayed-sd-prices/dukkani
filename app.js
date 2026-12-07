@@ -55,6 +55,13 @@ function normAr(s) {
     .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
     .replace(/ة/g, 'ه').trim();
 }
+function appVersionLabel() {
+  var v = '';
+  try { if (window.AndroidPrint && window.AndroidPrint.appVersion) v = String(window.AndroidPrint.appVersion); } catch (e) {}
+  if (!v) { var m = /[?&]appVer=([0-9A-Za-z._-]+)/.exec(location.search); if (m) v = m[1]; }
+  return v ? 'نسخة التطبيق ' + v : 'نسخة ١.٠';
+}
+
 function isoLtr(v) {
   /* عزل اتجاهي: يخلي الأرقام والهواتف تنقرأ صح داخل نص عربي (واتساب مثلاً) */
   return '\u2066' + String(v) + '\u2069';
@@ -391,7 +398,7 @@ function viewHome() {
     h += '</div>';
   }
 
-  h += '<div class="foot">دكاني · نسخة ١.٠<br><b>A.S. Digital Studio</b></div>';
+  h += '<div class="foot">دكاني · ' + appVersionLabel() + '<br><b>A.S. Digital Studio</b></div>';
   return h;
 }
 
@@ -983,7 +990,7 @@ function settingsSheet() {
     '<input id="i-shopphone" type="tel" inputmode="tel" value="' + esc(db.shop.phone || '') + '" dir="ltr" placeholder="+249...">' +
     '<span class="hint">يظهر في الإيصال وفي قائمة الواتساب.</span></div>';
   h += '<button class="btn btn-primary btn-block" data-act="save-settings">' + icon('check') + 'حفظ</button>';
-  h += '<p class="muted" style="font-size:12.5px;text-align:center">دكاني · نسخة ١.٠ — A.S. Digital Studio<br>البيانات محفوظة على هذا الجهاز فقط.</p>';
+  h += '<p class="muted" style="font-size:12.5px;text-align:center">دكاني · ' + appVersionLabel() + ' — A.S. Digital Studio<br>البيانات محفوظة على هذا الجهاز فقط.</p>';
   h += '</div>';
   openSheet(h);
 }
