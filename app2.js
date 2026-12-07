@@ -355,6 +355,7 @@ function viewMore() {
     '<svg class="chev"><use href="#i-chev"/></svg></button>';
   h += '</div>';
 
+  if (typeof adminPrefsHTML === 'function') h += adminPrefsHTML();
   h += '<div class="h-sec"><span>النسخ الاحتياطي</span></div>';
   var kept = keptLegacy();
   if (kept) {
@@ -950,9 +951,12 @@ function productFormSheet(id) {
   p = p || { name: '', unit: 'حبة', buy: '', sell: '', qty: '', min: db.settings.lowStockDefault || 5 };
   var h = sheetHead(isNew ? 'صنف جديد' : 'تعديل الصنف');
   h += '<div class="sheet-body">';
+  if (isNew && typeof goodsChipsHTML === 'function') h += goodsChipsHTML();
   h += '<div class="field" id="f-name"><label for="i-name">اسم الصنف</label>' +
-    '<input id="i-name" value="' + esc(p.name) + '" placeholder="مثال: سكر" autocomplete="off">' +
+    '<input id="i-name" value="' + esc(p.name) + '" placeholder="مثال: سكر" autocomplete="off" list="dl-goods">' +
+    '<span class="hint" id="name-hint"></span>' +
     '<span class="err">اكتب اسم الصنف</span></div>';
+  h += '<datalist id="dl-goods">' + (typeof goodsNamesList === 'function' ? goodsNamesList() : '') + '</datalist>';
   h += '<div class="field"><label for="i-barcode">الباركود</label>' +
     '<input id="i-barcode" inputmode="numeric" value="' + esc(p.barcode || '') + '" placeholder="امسح الباركود أو اكتبه" autocomplete="off">' +
     '<span class="hint">الماسح بيكتب الرقم هنا، وEnter في شاشة البيع بيضيف الصنف.</span></div>';
