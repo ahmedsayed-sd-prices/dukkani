@@ -135,10 +135,12 @@ function requestsSectionHTML() {
       (r.status === 'new'
         ? '<span class="req-acts"><button class="mini ok" data-act="req-ok" data-id="' + r.id + '">قبول</button>' +
           '<button class="mini no" data-act="req-no" data-id="' + r.id + '">رفض</button>' +
-          '<button class="mini" data-act="req-reply" data-id="' + r.id + '">رد</button></span>'
+          '<button class="mini" data-act="req-reply" data-id="' + r.id + '">رد</button>' +
+          '<button class="mini ok" data-act="req-invoice" data-id="' + r.id + '">فاتورة</button></span>'
         : '<span class="req-acts"><span class="pill ' + (r.status === 'accepted' ? 'ok' : 'low') + '">' +
           (r.status === 'accepted' ? 'مقبول' : 'مرفوض') + '</span>' +
-          '<button class="mini" data-act="req-reply" data-id="' + r.id + '">رد</button></span>') +
+          '<button class="mini" data-act="req-reply" data-id="' + r.id + '">رد</button>' +
+          '<button class="mini ok" data-act="req-invoice" data-id="' + r.id + '">فاتورة</button></span>') +
       '</span></div>' +
       (r.reply ? '<div class="req-reply">الرد: ' + esc(r.reply) + '</div>' : '');
   });
@@ -302,6 +304,12 @@ function adminPrefsHTML() {
     '<span class="grow"><span class="t">حجم الخط</span><span class="s">' +
     (fs === 'big' ? 'كبير' : (fs === 'small' ? 'صغير' : 'عادي')) + '</span></span>' +
     '<span class="end"><span class="pill">' + (fs === 'big' ? 'كبير' : (fs === 'small' ? 'صغير' : 'عادي')) + '</span></span></button>';
+  h += '<button class="list-row" data-act="bulk-price"><span class="thumb">' + icon('chart') + '</span>' +
+    '<span class="grow"><span class="t">تعديل جماعي للأسعار</span><span class="s">زيادة أو تخفيض بنسبة على كل الأصناف</span></span>' +
+    '<svg class="chev"><use href="#i-chev"/></svg></button>';
+  h += '<button class="list-row" data-act="names-import"><span class="thumb">' + icon('upload') + '</span>' +
+    '<span class="grow"><span class="t">استيراد أسماء أصناف</span><span class="s">الصق قائمة أسماء وتتضاف مرة واحدة</span></span>' +
+    '<svg class="chev"><use href="#i-chev"/></svg></button>';
   h += '</div>';
   return h;
 }
@@ -364,7 +372,8 @@ document.addEventListener('click', function (e) {
   var el = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
   if (!el) return;
   var act = el.dataset.act, id = el.dataset.id || '';
-  var mine = { 'g-chip': 1, 'use-sug': 1, 'pref-mode': 1, 'pref-font': 1, 'req-reply': 1, 'req-reply-save': 1 };
+  var mine = { 'g-chip': 1, 'use-sug': 1, 'pref-mode': 1, 'pref-font': 1, 'req-reply': 1, 'req-reply-save': 1,
+    'bulk-price': 1, 'bulk-apply': 1, 'names-import': 1, 'names-apply': 1, 'req-invoice': 1 };
   if (!mine[act]) return;
   e.preventDefault(); e.stopPropagation();
   if (act === 'g-chip') {
@@ -381,6 +390,11 @@ document.addEventListener('click', function (e) {
   else if (act === 'pref-font') cycleFontScale();
   else if (act === 'req-reply') requestReplySheet(id);
   else if (act === 'req-reply-save') saveRequestReply(id);
+  else if (act === 'bulk-price') bulkPriceSheet();
+  else if (act === 'bulk-apply') bulkApply();
+  else if (act === 'names-import') importNamesSheet();
+  else if (act === 'names-apply') importNamesApply();
+  else if (act === 'req-invoice') requestToInvoice(id);
 }, true);
 
 document.addEventListener('input', function (e) {
@@ -400,3 +414,91 @@ document.addEventListener('input', function (e) {
   };
   try { applyFontScale(); } catch (e) {}
 })();
+
+/* ---------- v39: تعديل جماعي للأسعار + استيراد أسماء + تحويل الطلب لفاتورة ---------- */
+function bulkPriceSheet() {
+  var h = sheetHead('تعديل جماعي للأسعار');
+  h += '<div class="sheet-body">' +
+    '<p class="hint">النسبة بتتطبق على كل الأصناف. مثال: 10 معناها زيادة 10%، و-5 معناها تخفيض 5%.</p>' +
+    '<div class="field-row">' +
+    '<div class="field"><label for="i-bulk-pct">النسبة %</label><input id="i-bulk-pct" type="number" inputmode="decimal" step="any" placeholder="10"></div>' +
+    '<div class="field"><label for="i-bulk-which">تطبق على</label><select id="i-bulk-which">' +
+    '<option value="sell">سعر البيع</option><option value="buy">سعر الشراء</option><option value="both">الاتنين</option></select></div>' +
+    '</div>' +
+    '<button class="btn btn-primary btn-block" data-act="bulk-apply">تطبيق على كل الأصناف</button>' +
+    '<button class="btn btn-quiet btn-block" data-act="close-sheet">إلغاء</button></div>';
+  openSheet(h);
+}
+function bulkApply() {
+  var pct = parseNum((document.getElementById('i-bulk-pct') || {}).value);
+  var which = (document.getElementById('i-bulk-which') || {}).value || 'sell';
+  if (isNaN(pct) || pct === 0) { toast('اكتب نسبة غير صفر', 'err'); return; }
+  if (Math.abs(pct) > 100) { toast('النسبة كبيرة — راجعها', 'err'); return; }
+  var k = 1 + pct / 100;
+  var n = 0;
+  db.products.forEach(function (p) {
+    if (which === 'sell' || which === 'both') { p.sell = Math.round((Number(p.sell) || 0) * k); n++; }
+    if (which === 'buy' || which === 'both') { p.buy = Math.round((Number(p.buy) || 0) * k); }
+  });
+  audit('bulk-price', which + ' ' + pct + '% على ' + n + ' صنف');
+  saveDB(); clearCaches(); closeSheet(); render();
+  toast('اتعدلت أسعار ' + n + ' صنف (' + pct + '%)', 'ok');
+}
+function importNamesSheet() {
+  var h = sheetHead('استيراد أسماء أصناف');
+  h += '<div class="sheet-body">' +
+    '<p class="hint">اكتب أو الصق أسماء الأصناف، كل اسم في سطر. هتتضاف بكمية صفر وبأسعار صفر، وتعدلها بعدين. الأسماء الموجودة بتتخطى.</p>' +
+    '<div class="field"><textarea id="i-names" rows="6" placeholder="سكر&#10;شاي&#10;زيت"></textarea></div>' +
+    '<button class="btn btn-primary btn-block" data-act="names-apply">أضف الأصناف</button>' +
+    '<button class="btn btn-quiet btn-block" data-act="close-sheet">إلغاء</button></div>';
+  openSheet(h);
+}
+function importNamesApply() {
+  var raw = (document.getElementById('i-names') || {}).value || '';
+  var lines = raw.split('\n').map(function (s) { return s.trim(); }).filter(function (s) { return s.length; });
+  if (!lines.length) { toast('ما في أسماء', 'err'); return; }
+  var have = {};
+  db.products.forEach(function (p) { have[normAr(p.name)] = 1; });
+  var added = 0;
+  lines.forEach(function (nm) {
+    if (have[normAr(nm)]) return;
+    have[normAr(nm)] = 1;
+    db.products.push({ id: uid('p'), name: nm, unit: 'حبة', buy: 0, sell: 0, qty: 0, min: db.settings.lowStockDefault || 5 });
+    added++;
+  });
+  audit('import-names', added + ' صنف');
+  saveDB(); clearCaches(); closeSheet(); render();
+  toast('اتضاف ' + added + ' صنف', 'ok');
+}
+function requestToInvoice(id) {
+  var r = (db.requests || []).filter(function (x) { return x.id === id; })[0];
+  if (!r) return;
+  var items = [], total = 0, cost = 0;
+  (r.items || []).forEach(function (i) {
+    var p = productById(i.id);
+    if (!p) return;
+    var q = Number(i.qty) || 0;
+    items.push({ id: p.id, vid: '', name: p.name, unit: p.unit, qty: q, sell: Number(p.sell) || 0, buy: Number(p.buy) || 0 });
+    total += (Number(p.sell) || 0) * q;
+    cost += (Number(p.buy) || 0) * q;
+  });
+  if (!items.length) { toast('أصناف الطلب مش موجودة', 'err'); return; }
+  var sh = openShift();
+  var u = currentUser();
+  var sale = {
+    id: uid('s'), no: db.seq.sale++, ts: Date.now(), items: items,
+    subtotal: total, discount: 0, total: total, cost: cost, profit: Math.round((total - cost) * 100) / 100,
+    pay: 'cash', customerId: null, paid: total, change: 0,
+    shiftId: sh ? sh.id : '', userId: u.id || '', userName: u.name || '',
+    redeemPts: 0, redeemVal: 0, earnPts: 0, fromRequest: r.id, guestName: r.name
+  };
+  db.sales.push(sale);
+  items.forEach(function (it) {
+    var p = productById(it.id);
+    if (p) p.qty = Math.max(0, Math.round((Number(p.qty) - it.qty) * 100) / 100);
+  });
+  r.status = 'accepted'; r.saleId = sale.id;
+  audit('request-invoice', 'فاتورة ' + sale.no + ' من طلب ' + r.name);
+  saveDB(); clearCaches(); render();
+  toast('اتعملت فاتورة رقم ' + sale.no + ' من طلب ' + r.name, 'ok');
+}
