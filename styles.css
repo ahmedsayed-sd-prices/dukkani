@@ -1364,3 +1364,11 @@ main { padding: 18px 16px calc(var(--tab-h) + 34px); }
 .show-more { margin-top: 10px; font-size: 13.5px; }
 .print-btn { margin-top: 12px; font-size: 13.5px; }
 .thumb.ok { background: var(--ok-soft); color: var(--ok); }
+
+/* صف جديد في القائمة: وميض هادي يختفي لوحده */
+.list-row.flash { animation: row-flash 2.6s ease-out; }
+@keyframes row-flash {
+  0%   { background: rgba(194, 84, 43, .16); }
+  55%  { background: rgba(194, 84, 43, .10); }
+  100% { background: transparent; }
+}
