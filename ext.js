@@ -371,7 +371,6 @@ function exAboutSheet() {
   if (note) h += '<p style="margin:8px 0 0;font-size:14px;line-height:1.7">' + esc(note) + '</p>';
   h += '</div>';
   if (s.phone) h += '<a class="btn btn-quiet btn-block" href="tel:' + esc(s.phone) + '">' + icon('phone') + 'اتصل بالمحل</a>';
-  h += '<button class="btn btn-quiet btn-block" data-act="x-share">' + icon('share') + 'شارك رابط المحل</button>';
   h += '<button class="btn btn-quiet btn-block" data-act="close-sheet">إغلاق</button></div>';
   exOpen(h);
 }
@@ -379,8 +378,7 @@ function exOrdersSheet() {
   var list = (db.requests || []).slice().sort(function (a, b) { return b.ts - a.ts; }).slice(0, 15);
   var s = exState();
   var h = sheetHead('طلباتي');
-  h += '<div class="sheet-body"><div class="my-code"><span>كودك عند المحل</span><b dir="ltr">' + custCodeFmt(custCode()) + '</b><small>قوله للمحل لو اتصلت أو راسلت.</small>' +
-    (typeof relayLink === 'function' ? '<button class="mini ok" data-act="g-copy" style="height:34px;margin-top:6px">انسخ رابطك الشخصي</button>' : '') + '</div>';
+  h += '<div class="sheet-body"><div class="my-code"><span>كودك عند المحل</span><b dir="ltr">' + custCodeFmt(custCode()) + '</b><small>قوله للمحل لو اتصلت أو راسلت.</small>' + '</div>';
   if (!list.length) h += '<div class="card empty">' + icon('cart') + 'ما في طلبات بعد. اختار أصناف وابعت طلبك.</div>';
   list.forEach(function (r) {
     var st = EX_REQ_ST[r.status] || EX_REQ_ST['new'];
