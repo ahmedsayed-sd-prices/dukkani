@@ -1009,7 +1009,6 @@ function viewHome() {
   var recent = db.sales.slice().sort(function (a, b) { return b.ts - a.ts; }).slice(0, 4);
 
   var h = '';
-  if (typeof requestsSectionHTML === 'function') h += requestsSectionHTML();
   var sh = openShift();
   h += '<div class="search">' + icon('search') +
     '<input type="search" placeholder="دوّر: صنف · عميل · رقم فاتورة · باركود" value="' + esc(ui.hq || '') + '" data-input="q-home" autocomplete="off">' +
@@ -1104,6 +1103,11 @@ function viewHome() {
   }
   }
 
+  /* v41c: طلبات العملاء في نافذة لوحدها تحت، فوق شريط التنقل */
+  if (typeof requestsSectionHTML === 'function') {
+    var rq = requestsSectionHTML();
+    if (rq) h += '<section class="req-window" id="req-window">' + rq + '</section>';
+  }
   return h;
 }
 
