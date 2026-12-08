@@ -180,12 +180,15 @@ function exDayCloseSheet() {
   var top = topSellers(now, 3);
   var sh = openShift();
   var drawer = sh ? Math.round((Number(sh.openingCash) || 0) + Number(typeof shiftCashSales === 'function' ? shiftCashSales() : 0)) : 0;
+  var exp = 0;
+  (db.expenses || []).forEach(function (x) { if (dayKey(x.ts) === dayKey(now)) exp += Number(x.amount) || 0; });
   var lines = [];
   lines.push('تقفيل يوم ' + arDateShort(now) + ' — ' + (db.shop.name || ''));
   lines.push('مبيعات: ' + num(Math.round(st.total)) + ' ' + CURRENCY + ' · ' + num(st.count) + ' فاتورة');
   lines.push('نقدي: ' + num(Math.round(st.cash)) + ' · آجل: ' + num(Math.round(st.credit)));
   lines.push('ربح: ' + num(Math.round(st.profit)));
   lines.push('ديون جديدة اليوم: ' + num(Math.round(newDebt)) + ' · تحصيل: ' + num(Math.round(paid)));
+  if (exp) lines.push('مصاريف: ' + num(Math.round(exp)) + ' · الصافي بعد المصاريف: ' + num(Math.round(st.profit - exp)));
   if (sh) lines.push('الصندوق: ' + num(drawer));
   if (top.length) lines.push('أعلى أصناف: ' + top.map(function (t) { return t.name + ' (' + num(t.qty) + ')'; }).join('، '));
   var txt = lines.join('\n');
@@ -199,12 +202,15 @@ function exDayCloseSheet() {
   h += '<div class="ex-kv"><span>ديون جديدة اليوم</span><b>' + money0(Math.round(newDebt)) + '</b></div>';
   h += '<div class="ex-kv"><span>تحصيل اليوم</span><b>' + money0(Math.round(paid)) + '</b></div>';
   if (sh) h += '<div class="ex-kv"><span>في الصندوق (وردية مفتوحة)</span><b>' + money0(drawer) + '</b></div>';
+  h += '<div class="ex-kv"><span>مصاريف اليوم</span><b>' + money0(Math.round(exp)) + '</b></div>';
+  h += '<div class="ex-kv"><span>الصافي بعد المصاريف</span><b>' + money0(Math.round(Number(st.profit) - exp)) + '</b></div>';
   h += '</div>';
   if (top.length) {
     h += '<div class="h-sec"><span>أعلى أصناف اليوم</span></div><div class="card list">';
     top.forEach(function (t) { h += '<div class="list-row"><span class="grow"><span class="t">' + esc(t.name) + '</span><span class="s">' + num(t.qty) + ' · ' + money0(Math.round(t.total)) + '</span></span></div>'; });
     h += '</div>';
   }
+  h += '<button class="btn btn-quiet btn-block" data-act="x-exp-add">' + icon('plus') + 'سجّل مصروف</button>';
   h += '<button class="btn btn-primary btn-block" data-act="x-copy-day">' + icon('copy') + 'انسخ ملخص اليوم</button>';
   h += '<button class="btn btn-quiet btn-block" data-act="close-sheet">إغلاق</button></div>';
   exOpen(h);
@@ -375,11 +381,20 @@ function exAboutSheet() {
   exOpen(h);
 }
 function exOrdersSheet() {
-  var list = (db.requests || []).slice().sort(function (a, b) { return b.ts - a.ts; }).slice(0, 15);
   var s = exState();
+  var of = s.of || 'all';
+  var all = (db.requests || []).slice().sort(function (a, b) { return b.ts - a.ts; });
+  var list = all.filter(function (r) {
+    if (of === 'open') return r.status === 'new';
+    if (of === 'done') return r.status && r.status !== 'new';
+    return true;
+  }).slice(0, 15);
   var h = sheetHead('طلباتي');
   h += '<div class="sheet-body"><div class="my-code"><span>كودك عند المحل</span><b dir="ltr">' + custCodeFmt(custCode()) + '</b><small>قوله للمحل لو اتصلت أو راسلت.</small>' + '</div>';
-  if (!list.length) h += '<div class="card empty">' + icon('cart') + 'ما في طلبات بعد. اختار أصناف وابعت طلبك.</div>';
+  h += '<div class="ex-strip">' + [['all', 'الكل'], ['open', 'الجارية'], ['done', 'اللي خلص']].map(function (o) {
+    return '<button class="ex-chip' + (of === o[0] ? ' amber' : '') + '" data-act="x-of" data-id="' + o[0] + '">' + o[1] + '</button>';
+  }).join('') + '</div>';
+  if (!list.length) h += '<div class="card empty">' + icon('cart') + (all.length ? 'ما في طلبات في القسم ده.' : 'ما في طلبات بعد. اختار أصناف وابعت طلبك.') + '</div>';
   list.forEach(function (r) {
     var st = EX_REQ_ST[r.status] || EX_REQ_ST['new'];
     var nm = (r.items || []).length ? (r.items || []).map(function (i) { return i.name + ' ×' + num(i.qty); }).join('، ') : (r.note || 'طلب مكتوب');
@@ -574,3 +589,294 @@ document.addEventListener('click', function (e) {
   saveDB(); closeSheet(); render();
   exToast('اتحفظت الملاحظة');
 }, true);
+
+/* ================= v51: عشرة تحسينات كمان ================= */
+(function () {
+  function wrap(name, fn) {
+    var o = window[name];
+    if (typeof o !== 'function') return;
+    window[name] = fn(o);
+  }
+  /* ---------- أدوات ---------- */
+  function exSince(days) { return Date.now() - days * 86400000; }
+  function exSalesBetween(from, to) {
+    return (db.sales || []).filter(function (s) { return s.ts >= from && s.ts < (to || Date.now() + 1); });
+  }
+  function exExpenses() { return (db.expenses = db.expenses || []); }
+  function exExpSum(from, to) {
+    var t = 0;
+    exExpenses().forEach(function (e) { if (e.ts >= from && e.ts < (to || Date.now() + 1)) t += Number(e.amount) || 0; });
+    return t;
+  }
+  function exProfitByProduct(from) {
+    var m = {};
+    exSalesBetween(from).forEach(function (s) {
+      (s.items || []).forEach(function (it) {
+        var k = it.id || it.name;
+        if (!m[k]) m[k] = { name: it.name, qty: 0, rev: 0, cost: 0 };
+        m[k].qty += Number(it.qty) || 0;
+        m[k].rev += (Number(it.sell !== undefined ? it.sell : it.price) || 0) * (Number(it.qty) || 0);
+        m[k].cost += (Number(it.buy) || 0) * (Number(it.qty) || 0);
+      });
+    });
+    return Object.keys(m).map(function (k) {
+      var x = m[k]; x.profit = x.rev - x.cost; x.margin = x.rev > 0 ? Math.round(x.profit / x.rev * 100) : 0; return x;
+    }).sort(function (a, b) { return b.profit - a.profit; });
+  }
+
+  /* ---------- ١) أعلى الأصناف ربحاً ---------- */
+  function topProfitSheet() {
+    var list = exProfitByProduct(exSince(30));
+    var h = sheetHead('أرباح الأصناف · ٣٠ يوم');
+    h += '<div class="sheet-body">';
+    if (!list.length) h += '<div class="card empty">' + icon('chart') + 'ما في مبيعات في آخر ٣٠ يوم.</div>';
+    else {
+      h += '<div class="card list">';
+      list.slice(0, 25).forEach(function (x, i) {
+        h += '<div class="list-row"><span class="grow"><span class="t">' + num(i + 1) + '. ' + esc(x.name) + '</span>' +
+          '<span class="s">' + num(x.qty) + ' اتباع · مبيعات ' + money0(Math.round(x.rev)) + ' · هامش ' + num(x.margin) + '%</span></span>' +
+          '<span class="end"><span class="amt" style="color:var(--green-d)">' + money0(Math.round(x.profit)) + '</span></span></div>';
+      });
+      h += '</div>';
+      var tot = list.reduce(function (s, x) { return s + x.profit; }, 0);
+      h += '<div class="card" style="padding:12px"><div class="ex-kv"><span>إجمالي ربح الأصناف</span><b>' + money0(Math.round(tot)) + '</b></div></div>';
+    }
+    h += '<button class="btn btn-quiet btn-block" data-act="close-sheet">إغلاق</button></div>';
+    exOpen(h);
+  }
+
+  /* ---------- ٢) أصناف تُباع بخسارة ---------- */
+  function lossSheet() {
+    var list = (db.products || []).filter(function (p) { return !p.service && Number(p.buy) > 0 && Number(p.sell) < Number(p.buy); });
+    var h = sheetHead('أصناف سعرها أقل من الشراء');
+    h += '<div class="sheet-body">';
+    if (!list.length) h += '<div class="card empty">' + icon('check') + 'كل الأصناف سعر بيعها فوق سعر الشراء.</div>';
+    else {
+      h += '<div class="card list">';
+      list.forEach(function (p) {
+        var loss = Number(p.buy) - Number(p.sell);
+        h += '<div class="list-row"><span class="grow"><span class="t">' + esc(p.name) + '</span>' +
+          '<span class="s">شراء ' + money0(p.buy) + ' · بيع ' + money0(p.sell) + ' · خسارة ' + money0(loss) + ' في الوحدة</span></span>' +
+          '<span class="req-acts"><button class="mini" data-act="edit-product" data-id="' + p.id + '">تعديل</button></span></div>';
+      });
+      h += '</div>';
+    }
+    h += '<button class="btn btn-quiet btn-block" data-act="close-sheet">إغلاق</button></div>';
+    exOpen(h);
+  }
+
+  /* ---------- ٣) الشهر ده مقابل اللي فات ---------- */
+  function monthSheet() {
+    var d = new Date(), y = d.getFullYear(), m = d.getMonth();
+    var start = new Date(y, m, 1).getTime();
+    var prevStart = new Date(y, m - 1, 1).getTime();
+    function sum(from, to) {
+      var t = 0, pr = 0, n = 0;
+      exSalesBetween(from, to).forEach(function (s) { t += Number(s.total) || 0; pr += Number(s.profit) || 0; n++; });
+      return { t: t, p: pr, n: n };
+    }
+    var cur = sum(start), prev = sum(prevStart, start);
+    var exp = exExpSum(start);
+    function pct(a, b) { return b > 0 ? Math.round((a - b) / b * 100) : (a > 0 ? 100 : 0); }
+    var h = sheetHead('الشهر ده مقابل اللي فات');
+    h += '<div class="sheet-body"><div class="card" style="padding:12px">';
+    h += '<div class="ex-kv"><span>مبيعات الشهر</span><b>' + money0(Math.round(cur.t)) + '</b></div>';
+    h += '<div class="ex-kv"><span>الشهر اللي فات</span><b>' + money0(Math.round(prev.t)) + '</b></div>';
+    h += '<div class="ex-kv"><span>التغيير</span><b>' + (pct(cur.t, prev.t) >= 0 ? '▲ ' : '▼ ') + num(Math.abs(pct(cur.t, prev.t))) + '%</b></div>';
+    h += '<div class="ex-kv"><span>ربح الشهر</span><b>' + money0(Math.round(cur.p)) + '</b></div>';
+    h += '<div class="ex-kv"><span>مصاريف الشهر</span><b>' + money0(Math.round(exp)) + '</b></div>';
+    h += '<div class="ex-kv"><span>الصافي بعد المصاريف</span><b>' + money0(Math.round(cur.p - exp)) + '</b></div>';
+    h += '<div class="ex-kv"><span>عدد الفواتير</span><b>' + num(cur.n) + ' · الشهر اللي فات ' + num(prev.n) + '</b></div>';
+    h += '</div><button class="btn btn-quiet btn-block" data-act="close-sheet">إغلاق</button></div>';
+    exOpen(h);
+  }
+
+  /* ---------- ٤) آخر تعبئة وآخر بيع للصنف ---------- */
+  function lastRefill(pid) {
+    var t = 0;
+    (db.stockTakes || []).forEach(function (s) { if (s.productId === pid && s.ts > t) t = s.ts; });
+    return t;
+  }
+  function lastSaleOf(pid) {
+    var t = 0;
+    (db.sales || []).forEach(function (s) {
+      if (s.ts <= t) return;
+      if ((s.items || []).some(function (it) { return it.id === pid; })) t = s.ts;
+    });
+    return t;
+  }
+  function productHistoryHTML(pid) {
+    var p = productById(pid);
+    if (!p) return '';
+    var lr = lastRefill(pid), ls = lastSaleOf(pid);
+    var h = '<div class="card" style="padding:10px 12px;margin:8px 0"><div class="ex-kv"><span>آخر تعبئة</span><b>' + (lr ? arDateShort(lr) + ' · ' + arTime(lr) : 'ما في تعبئة مسجلة') + '</b></div>';
+    h += '<div class="ex-kv"><span>آخر بيع</span><b>' + (ls ? arDateShort(ls) + ' · ' + arTime(ls) : 'ما اتباعش لسه') + '</b></div>';
+    if (p.buy > 0 && p.sell > 0) {
+      var margin = Math.round((Number(p.sell) - Number(p.buy)) / Number(p.sell) * 100);
+      h += '<div class="ex-kv"><span>الهامش</span><b>' + num(margin) + '% · ' + money0(Number(p.sell) - Number(p.buy)) + ' في الوحدة</b></div>';
+    }
+    h += '</div>';
+    return h;
+  }
+
+  /* ---------- ٥) المصاريف ---------- */
+  var EX_KINDS = ['كهرباء', 'إيجار', 'نقل', 'بضاعة', 'صيانة', 'أخرى'];
+  function addExpenseSheet() {
+    var h = sheetHead('تسجيل مصروف');
+    h += '<div class="sheet-body">';
+    h += '<label class="fld"><span>النوع</span><select id="x-k">' + EX_KINDS.map(function (k) { return '<option value="' + k + '">' + k + '</option>'; }).join('') + '</select></label>';
+    h += '<label class="fld"><span>المبلغ</span><input id="x-amt" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label>';
+    h += '<label class="fld"><span>ملاحظة (اختياري)</span><input id="x-note2" type="text"></label>';
+    h += '<button class="btn btn-primary btn-block" data-act="x-exp-save">' + icon('check') + 'سجّل المصروف</button>';
+    h += '<button class="btn btn-quiet btn-block" data-act="close-sheet">إلغاء</button></div>';
+    exOpen(h);
+  }
+  function saveExpense() {
+    var k = (document.getElementById('x-k') || {}).value || 'أخرى';
+    var a = Number((document.getElementById('x-amt') || {}).value);
+    var n = String((document.getElementById('x-note2') || {}).value || '').trim();
+    if (!isFinite(a) || a <= 0) { exToast('اكتب مبلغ صحيح', 'err'); return; }
+    var u = currentUser ? currentUser() : {};
+    exExpenses().push({ id: uid('x'), ts: Date.now(), kind: k, amount: a, note: n, userId: u.id || '', userName: u.name || '' });
+    try { audit('expense', k + ' · ' + money0(a)); } catch (e) { }
+    saveDB(); closeSheet(); render();
+    exToast('اتسجل مصروف ' + money0(a));
+  }
+  function expensesSheet() {
+    var from = exSince(31);
+    var list = exExpenses().filter(function (e) { return e.ts >= from; }).sort(function (a, b) { return b.ts - a.ts; });
+    var h = sheetHead('المصاريف · آخر ٣١ يوم');
+    h += '<div class="sheet-body">';
+    var tot = list.reduce(function (s, e) { return s + (Number(e.amount) || 0); }, 0);
+    h += '<div class="card" style="padding:12px"><div class="ex-kv"><span>إجمالي المصاريف</span><b>' + money0(Math.round(tot)) + '</b></div></div>';
+    if (list.length) {
+      h += '<div class="card list">';
+      list.slice(0, 40).forEach(function (e) {
+        h += '<div class="list-row"><span class="grow"><span class="t">' + esc(e.kind) + (e.note ? ' · ' + esc(e.note) : '') + '</span>' +
+          '<span class="s">' + arDateShort(e.ts) + ' ' + arTime(e.ts) + '</span></span>' +
+          '<span class="end"><span class="amt">' + money0(e.amount) + '</span></span></div>';
+      });
+      h += '</div>';
+    } else h += '<div class="card empty">' + icon('cash') + 'ما في مصاريف مسجلة.</div>';
+    h += '<button class="btn btn-primary btn-block" data-act="x-exp-add">' + icon('plus') + 'مصروف جديد</button>';
+    h += '<button class="btn btn-quiet btn-block" data-act="close-sheet">إغلاق</button></div>';
+    exOpen(h);
+  }
+
+  /* ---------- ٦) كرر الفاتورة ---------- */
+  function repeatSale(sid) {
+    var s = (db.sales || []).filter(function (x) { return x.id === sid; })[0];
+    if (!s) return;
+    cart = {};
+    var added = 0;
+    (s.items || []).forEach(function (it) {
+      var p = productById(it.id);
+      if (!p) return;
+      cart[lineKey(it.id, it.vid || '')] = (cart[lineKey(it.id, it.vid || '')] || 0) + (Number(it.qty) || 1);
+      added++;
+    });
+    if (!added) { exToast('أصناف الفاتورة دي مش موجودة دلوقتي', 'err'); return; }
+    closeSheet(); ui.custForSale = s.customerId || ''; go('sell');
+    exToast('اتحطت ' + num(added) + ' صنف في الفاتورة');
+  }
+
+  /* ---------- ربط الإدارة ---------- */
+  wrap('viewReports', function (o) {
+    return function () {
+      return '<div class="ex-strip"><button class="ex-chip" data-act="x-topprofit">' + icon('chart') + 'أرباح الأصناف</button>' +
+        '<button class="ex-chip" data-act="x-loss">' + icon('alert') + 'بيع بخسارة</button>' +
+        '<button class="ex-chip" data-act="x-month">' + icon('clock') + 'الشهر مقابل اللي فات</button>' +
+        '<button class="ex-chip" data-act="x-exp">' + icon('cash') + 'المصاريف</button></div>' + o.apply(this, arguments);
+    };
+  });
+  wrap('receiptSheet', function (o) {
+    return function (id) {
+      var r = o.apply(this, arguments);
+      try {
+        var act = document.querySelector('#sheet-root [data-act="print-receipt"]');
+        if (act && id && (db.sales || []).some(function (s) { return s.id === id; }))
+          act.insertAdjacentHTML('beforebegin', '<button class="btn btn-quiet btn-block" data-act="x-repeat" data-id="' + id + '">' + icon('cart') + 'كرر الفاتورة (نفس الأصناف)</button>');
+      } catch (e) { }
+      return r;
+    };
+  });
+  wrap('productFormSheet', function (o) {
+    return function (id) {
+      var r = o.apply(this, arguments);
+      try {
+        if (id && productById(id)) {
+          var body = document.querySelector('#sheet-root .sheet-body');
+          if (body) body.insertAdjacentHTML('afterbegin', productHistoryHTML(id));
+        }
+      } catch (e) { }
+      return r;
+    };
+  });
+
+  /* ---------- ربط الزبون ---------- */
+  var _inject = exUserInject;
+  exUserInject = function () {
+    _inject();
+    try {
+      var main = document.getElementById('main');
+      if (!main) return;
+      var st = exState();
+      /* آخر مرة طلبت الصنف */
+      if (st.tags !== 0) {
+        var lastMap = {};
+        (db.requests || []).forEach(function (r) {
+          (r.items || []).forEach(function (it) { if (!lastMap[it.id] || r.ts > lastMap[it.id]) lastMap[it.id] = r.ts; });
+        });
+        var cards = main.querySelectorAll('.cat-card .cc-main[data-id]');
+        for (var i = 0; i < cards.length; i++) {
+          var id = cards[i].dataset.id;
+          if (!lastMap[id] || cards[i].querySelector('.cc-last')) continue;
+          var sp = document.createElement('span');
+          sp.className = 'cc-last';
+          sp.textContent = 'طلبتها ' + arDateShort(lastMap[id]);
+          cards[i].appendChild(sp);
+        }
+      }
+      /* زر إخفاء اللي خلص */
+      var fr = main.querySelector('.ex-fresh');
+      if (fr && !fr.querySelector('[data-act="x-hideout"]')) {
+        var b = document.createElement('button');
+        b.className = 'mini';
+        b.setAttribute('data-act', 'x-hideout');
+        b.textContent = st.hideOut ? 'أظهر اللي خلص' : 'إخفاء اللي خلص';
+        fr.appendChild(b);
+      }
+    } catch (e) { }
+  };
+  wrap('userGridHTML', function (o) {
+    return function () {
+      var h = o.apply(this, arguments);
+      if (!exState().hideOut) return h;
+      var i = h.indexOf('<div class="h-sec"><span>خلصان</span>');
+      if (i < 0) return h;
+      var j = h.indexOf('<div class="h-sec">', i + 10);
+      return h.slice(0, i) + (j > 0 ? h.slice(j) : '');
+    };
+  });
+
+  /* أفعال جديدة */
+  document.addEventListener('click', function (e) {
+    var el = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
+    if (!el) return;
+    var a = el.dataset.act, id = el.dataset.id || '';
+    if (a.indexOf('x-') !== 0) return;
+    var mine = { 'x-topprofit': 1, 'x-loss': 1, 'x-month': 1, 'x-exp': 1, 'x-exp-add': 1, 'x-exp-save': 1, 'x-repeat': 1, 'x-hideout': 1, 'x-of': 1 };
+    if (!mine[a]) return;
+    e.preventDefault(); e.stopPropagation();
+    if (a === 'x-topprofit') topProfitSheet();
+    else if (a === 'x-loss') lossSheet();
+    else if (a === 'x-month') monthSheet();
+    else if (a === 'x-exp') expensesSheet();
+    else if (a === 'x-exp-add') addExpenseSheet();
+    else if (a === 'x-exp-save') saveExpense();
+    else if (a === 'x-repeat') repeatSale(id);
+    else if (a === 'x-hideout') { exState().hideOut = exState().hideOut ? 0 : 1; exSave(); render(); }
+    else if (a === 'x-of') { exState().of = id; exSave(); exOrdersSheet(); }
+  }, true);
+
+})();
