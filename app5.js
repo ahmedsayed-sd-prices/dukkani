@@ -605,6 +605,195 @@ function mqTakeCatalog(msg) {
 function mqCatalogTopic(id) { return 'dukkani/' + id + '/catalog'; }
 
 /* ================= تشغيل ================= */
+
+/* ---------------- v55: المصروفات ---------------- */
+
+function expenseSheet(id) {
+  if (!needPermission('price', id ? 'تعديل مصروف' : 'تسجيل مصروف')) return;
+  var ex = id ? (db.expenses || []).filter(function (x) { return x.id === id; })[0] : null;
+  var h = sheetHead(ex ? 'تعديل المصروف' : 'مصروف جديد');
+  h += '<div class="sheet-body">';
+  h += '<div class="field" id="f-exname"><label for="i-exname">المصروف على إيه؟</label>' +
+    '<input id="i-exname" value="' + esc(ex ? ex.name : '') + '" placeholder="مثال: إيجار، كهرباء، نقل" autocomplete="off">' +
+    '<span class="err">اكتب اسم المصروف</span></div>';
+  h += '<div class="field" id="f-examt"><label for="i-examt">المبلغ</label>' +
+    '<input id="i-examt" type="number" inputmode="decimal" min="0" step="any" value="' + esc(ex ? ex.amount : '') + '" placeholder="0">' +
+    '<span class="err">مبلغ غير صحيح</span></div>';
+  h += '<div class="field"><label for="i-exnote">ملاحظة (اختياري)</label>' +
+    '<input id="i-exnote" value="' + esc(ex ? ex.note : '') + '" placeholder="دفعتها لمين أو ليه" autocomplete="off"></div>';
+  h += '<div class="sheet-actions"><button class="btn btn-primary btn-block" data-act="save-expense" data-id="' + (id || '') + '">' + icon('check') + 'حفظ المصروف</button></div>';
+  h += '</div>';
+  openSheet(h);
+}
+
+function saveExpense(id) {
+  if (!needPermission('price', id ? 'تعديل مصروف' : 'تسجيل مصروف')) return;
+  var nameEl = document.getElementById('i-exname');
+  var amtEl = document.getElementById('i-examt');
+  var noteEl = document.getElementById('i-exnote');
+  var name = nameEl ? nameEl.value.trim() : '';
+  var amt = parseNum(amtEl ? amtEl.value : '');
+  var note = noteEl ? noteEl.value.trim() : '';
+  var ok = true;
+  var f1 = document.getElementById('f-exname'), f2 = document.getElementById('f-examt');
+  if (!name) { f1.classList.add('invalid'); ok = false; } else f1.classList.remove('invalid');
+  if (isNaN(amt) || amt <= 0) { f2.classList.add('invalid'); ok = false; } else f2.classList.remove('invalid');
+  if (!ok) return;
+  if (id) {
+    var ex = (db.expenses || []).filter(function (x) { return x.id === id; })[0];
+    if (ex) { ex.name = name; ex.amount = amt; ex.note = note; }
+  } else {
+    db.expenses.push({ id: uid('ex'), ts: Date.now(), name: name, amount: amt, note: note, userId: currentUser().id || '' });
+  }
+  saveDB();
+  __c.day = null;
+  closeSheet(); render();
+  toast('تم تسجيل المصروف ' + money0(amt), 'ok');
+}
+
+function delExpense(id) {
+  if (!needPermission('price', 'حذف مصروف')) return;
+  var ex = (db.expenses || []).filter(function (x) { return x.id === id; })[0];
+  if (!ex) return;
+  confirmSheet('حذف المصروف',
+    'هتشيل «' + esc(ex.name) + '» بمبلغ ' + money0(ex.amount) + '؟',
+    'احذف المصروف', function () {
+      db.expenses = (db.expenses || []).filter(function (x) { return x.id !== id; });
+      saveDB(); __c.day = null; render(); expensesSheet();
+      toast('اتحذف المصروف', 'ok');
+    });
+}
+
+function expensesSheet() {
+  var list = (db.expenses || []).slice().sort(function (a, b) { return b.ts - a.ts; });
+  var today = list.filter(function (x) { return x.ts >= todayStart(); });
+  var sumToday = today.reduce(function (t, x) { return t + (Number(x.amount) || 0); }, 0);
+  var h = sheetHead('سجل المصروفات');
+  h += '<div class="sheet-body">';
+  h += '<div class="rep-grid">' +
+    '<div class="rep-tile"><span>مصروفات اليوم</span><b class="red">' + money0(sumToday) + '</b></div>' +
+    '<div class="rep-tile"><span>عدد الحركات</span><b>' + num(today.length) + '</b></div></div>';
+  h += '<button class="btn btn-primary btn-block" data-act="expense">' + icon('plus') + 'مصروف جديد</button>';
+  if (!list.length) {
+    h += '<div class="card empty" style="margin-top:10px">' + icon('cash') + 'ما في مصروفات مسجّلة.<br>سجّل الإيجار والكهرباء والنقل عشان تعرف صافي ربحك.</div>';
+  } else {
+    h += '<div class="card list" style="margin-top:10px">';
+    list.slice(0, 60).forEach(function (x) {
+      h += '<div class="list-row"><span class="grow"><span class="t">' + esc(x.name) + '</span>' +
+        '<span class="s">' + arDateShort(x.ts) + ' · ' + arTime(x.ts) + (x.note ? ' · ' + esc(x.note) : '') + '</span></span>' +
+        '<span class="end"><span class="amt" style="color:var(--red)">' + money0(x.amount) + '</span></span>' +
+        '<button class="exp-del" data-act="del-expense" data-id="' + x.id + '" aria-label="حذف">' + icon('trash') + '</button></div>';
+    });
+    h += '</div>';
+  }
+  h += '<button class="btn btn-quiet btn-block" data-act="export-expenses">' + icon('download') + 'تصدير المصروفات CSV</button>';
+  h += '<button class="btn btn-ghost btn-block" data-act="close-sheet">إغلاق</button>';
+  h += '</div>';
+  openSheet(h);
+}
+
+function exportExpensesCSV() {
+  var list = (db.expenses || []).slice().sort(function (a, b) { return a.ts - b.ts; });
+  if (!list.length) { toast('ما في مصروفات للتصدير', 'err'); return; }
+  var rows = [['التاريخ', 'الوقت', 'المصروف', 'المبلغ', 'ملاحظة']];
+  list.forEach(function (x) {
+    rows.push([arDateShort(x.ts), arTime(x.ts), x.name, x.amount, x.note || '']);
+  });
+  var csv = '\ufeff' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
+  try {
+    var blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    saveBlobAs(blob, 'dukkani-expenses-' + dayKey(Date.now()) + '.csv');
+  } catch (e) {
+    copyText(csv);
+    toast('ما قدرنا ننزّل الملف — نسخنا البيانات', 'err');
+    return;
+  }
+  toast('تم تصدير ' + list.length + ' مصروف', 'ok');
+}
+
+/* ---------------- v55: ملصقات الباركود ---------------- */
+
+function labelsSheet() {
+  var withBc = (db.products || []).filter(function (p) { return !p.service && p.barcode; });
+  var h = sheetHead('ملصقات الباركود');
+  h += '<div class="sheet-body">';
+  if (!withBc.length) {
+    h += '<div class="card empty">' + icon('box') + 'ما في صنف عليه باركود.<br>افتح الصنف واكتب باركوده الأول.</div>';
+  } else {
+    h += '<p class="muted" style="font-size:13.5px;line-height:1.7">ملصق لكل صنف فيه باركود — ' +
+      num(withBc.length) + ' صنف. الملصق فيه اسم الصنف والسعر والباركود.</p>';
+    h += '<button class="btn btn-primary btn-block" data-act="print-labels">' + icon('print') + 'اختار حجم الورق واطبع</button>';
+  }
+  h += '<button class="btn btn-ghost btn-block" data-act="close-sheet">إغلاق</button></div>';
+  openSheet(h);
+}
+
+function labelsHTML(size) {
+  var list = (db.products || []).filter(function (p) { return !p.service && p.barcode; });
+  var h = '<div class="doc ' + docClass(size) + '">';
+  h += '<div class="d-head"><div class="d-shop">' + esc(db.shop.name || 'دكاني') + '</div>' +
+    '<div class="d-sub">ملصقات باركود · ' + num(list.length) + ' صنف</div></div><hr>';
+  h += '<div class="lbl-grid">';
+  list.forEach(function (p) {
+    h += '<div class="lbl">' +
+      '<div class="lbl-name">' + esc(p.name) + '</div>' +
+      '<div class="lbl-price">' + num(p.sell) + ' ' + CURRENCY + '</div>' +
+      '<svg class="lbl-bc" data-code="' + esc(p.barcode) + '"></svg>' +
+      '<div class="lbl-code" dir="ltr">' + esc(p.barcode) + '</div></div>';
+  });
+  h += '</div></div>';
+  return h;
+}
+
+/* ---------------- v55: نواقص المخزون ---------------- */
+
+function shortagesText() {
+  var list = lowStock();
+  var lines = [];
+  lines.push(db.shop.name || 'دكاني');
+  lines.push('نواقص المخزون — ' + arDateShort(Date.now()));
+  lines.push('');
+  list.forEach(function (p) {
+    var st = stockState(p);
+    lines.push('• ' + p.name + ' — ' + (st === 'out' ? 'خلصان' : 'باقي ' + num(p.qty) + ' ' + p.unit) +
+      ' (الحد الأدنى ' + num(p.min) + ')');
+  });
+  lines.push('');
+  lines.push('محتاج توريد للكميات دي.');
+  return lines.join('\n');
+}
+
+function shortagesWA() {
+  var text = shortagesText();
+  if (!lowStock().length) { toast('ما في نواقص', 'ok'); return; }
+  var url = 'https://wa.me/?text=' + encodeURIComponent(text);
+  try { window.open(url, '_blank'); } catch (e) { copyText(text); toast('نسخنا القائمة — الصقها في واتساب', 'ok'); }
+}
+
+function shortagesSheet() {
+  var list = lowStock();
+  var h = sheetHead('نواقص المخزون');
+  h += '<div class="sheet-body">';
+  if (!list.length) {
+    h += '<div class="card empty">' + icon('check') + 'ما في نواقص.<br>كل الأصناف فوق الحد الأدنى.</div>';
+  } else {
+    h += '<p class="muted" style="font-size:13px;line-height:1.7">' + num(list.length) + ' صنف محتاج توريد، الأشد نقصاً الأول.</p>';
+    h += '<div class="card list">';
+    list.forEach(function (p) {
+      var st = stockState(p);
+      h += '<div class="list-row"><span class="grow"><span class="t">' + esc(p.name) + '</span>' +
+        '<span class="s">' + (st === 'out' ? 'خلصان' : 'باقي ' + num(p.qty) + ' ' + esc(p.unit)) +
+        ' · الحد ' + num(p.min) + '</span></span>' +
+        '<span class="end"><span class="pill ' + (st === 'out' ? 'out' : 'low') + '">' + num(p.qty) + '</span></span></div>';
+    });
+    h += '</div>';
+    h += '<button class="btn btn-primary btn-block" data-act="shortages-wa">' + icon('wa') + 'ابعت القائمة للمورد على واتساب</button>';
+    h += '<button class="btn btn-quiet btn-block" data-act="shortages-copy">' + icon('copy') + 'انسخ القائمة</button>';
+  }
+  h += '<button class="btn btn-ghost btn-block" data-act="close-sheet">إغلاق</button></div>';
+  openSheet(h);
+}
+
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', function () { setTimeout(mqBoot, 900); });
 } else {
