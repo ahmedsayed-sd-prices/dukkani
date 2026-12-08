@@ -236,7 +236,7 @@ function settingsSheet() {
   h += '<div class="info-row"><span class="lbl">اسم المحل</span><span class="val">' + esc(db.shop.name) + '</span></div>';
   h += '<div class="info-row"><span class="lbl">رقم الهاتف</span><span class="val iso" dir="ltr">' + esc(db.shop.phone || '—') + '</span></div>';
   h += '</div>';
-  h += '<p class="muted" style="font-size:12.5px;text-align:center;line-height:1.7">الاسم والرقم ثابتين في هذا الإصدار، وبيظهروا في أعلى التطبيق وفي الإيصال المطبوع.</p>';
+  h += '<p class="muted" style="font-size:12.5px;text-align:center;line-height:1.7">الاسم والرقم بيظهروا في أعلى التطبيق وفي الإيصال المطبوع.</p>';
   h += '<div class="card" style="padding:12px 14px;margin-top:10px">' +
     '<div class="set-row"><span class="grow"><b>يفتح التطبيق على</b>' +
     '<span class="s">الوضع اللي يبدأ بيه كل مرة</span></span>' +
@@ -505,10 +505,20 @@ function doPrint(kind, id, size) {
   else if (kind === 'statement') html = statementHTML(id, size);
   else if (kind === 'debts') html = debtsHTML(size);
   else if (kind === 'stock') html = stockHTML(size);
+  else if (kind === 'labels') html = labelsHTML(size);
   else html = reportHTML(size, id ? Number(id) : 0);
   if (!html) { toast('ما قدرنا نجهز الطباعة.', 'err'); return; }
   var root = document.getElementById('print-root');
   root.innerHTML = html;
+  if (kind === 'labels') {
+    var svgs = root.querySelectorAll('svg[data-code]');
+    for (var __i = 0; __i < svgs.length; __i++) {
+      try {
+        JsBarcode(svgs[__i], svgs[__i].getAttribute('data-code'),
+          { format: 'CODE128', displayValue: false, height: 34, width: 1.4, margin: 2 });
+      } catch (e) {}
+    }
+  }
   var st = document.getElementById('page-size');
   if (!st) { st = document.createElement('style'); st.id = 'page-size'; document.head.appendChild(st); }
   st.textContent = size === '58' ? '@page{size:58mm auto;margin:3mm}'
@@ -631,6 +641,18 @@ document.addEventListener('click', function (e) {
     case 'new-product': productFormSheet(); break;
     case 'edit-product': productFormSheet(id); break;
     case 'filter': ui.filter = val; render(); break;
+    case 'cat': ui.cat = val; render(); break;
+    case 'cat-sell': ui.catSell = val; render(); break;
+    case 'expense': expenseSheet(id); break;
+    case 'expenses': expensesSheet(); break;
+    case 'del-expense': delExpense(id); break;
+    case 'save-expense': saveExpense(id); break;
+    case 'export-expenses': exportExpensesCSV(); break;
+    case 'shortages': shortagesSheet(); break;
+    case 'shortages-wa': shortagesWA(); break;
+    case 'shortages-copy': copyText(shortagesText()); toast('نسخنا قائمة النواقص', 'ok'); break;
+    case 'labels': labelsSheet(); break;
+    case 'print-labels': printSheet('labels', ''); break;
     case 'prod-sort': ui.psort = t.dataset.val || 'name'; render(); break;
     case 'toggle-service': {
       var __ts = productById(id);
@@ -1066,6 +1088,8 @@ function saveProduct(id) {
   var unit = document.getElementById('i-unit').value;
   var bcEl = document.getElementById('i-barcode');
   var barcode = bcEl ? bcEl.value.trim() : '';
+  var catEl = document.getElementById('i-cat');
+  var category = catEl ? catEl.value.trim() : '';
   var ok = true;
   function bad(f, cond) {
     var el = document.getElementById(f);
@@ -1083,6 +1107,7 @@ function saveProduct(id) {
   if (id) {
     var p = productById(id);
     p.name = name; p.unit = unit; p.buy = buy; p.sell = sell; p.qty = qty; p.min = min; p.barcode = barcode;
+    p.category = category;
     var whEl = document.getElementById('i-wholesale');
     p.wholesale = whEl ? (parseNum(whEl.value) || 0) : (Number(p.wholesale) || 0);
     var sh = document.getElementById('i-share');
@@ -1091,7 +1116,7 @@ function saveProduct(id) {
     if (sv) p.service = sv.checked;
   } else {
     db.products.push({
-      id: uid('p'), name: name, unit: unit, buy: buy, sell: sell, qty: qty, min: min, barcode: barcode,
+      id: uid('p'), name: name, unit: unit, buy: buy, sell: sell, qty: qty, min: min, barcode: barcode, category: category,
       wholesale: parseNum(document.getElementById('i-wholesale').value) || 0,
       variants: [], share: false, service: !!(document.getElementById('i-service') || {}).checked, createdAt: Date.now()
     });
