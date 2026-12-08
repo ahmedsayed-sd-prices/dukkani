@@ -1260,6 +1260,7 @@ function viewProducts() {
     '<button class="sort-chip" data-act="prod-sort" data-val="name" aria-pressed="' + ((ui.psort || 'name') === 'name') + '">الاسم</button>' +
     '<button class="sort-chip" data-act="prod-sort" data-val="low" aria-pressed="' + (ui.psort === 'low') + '">الأقل كمية</button>' +
     '<button class="sort-chip" data-act="prod-sort" data-val="price" aria-pressed="' + (ui.psort === 'price') + '">الأغلى</button>' +
+    '<button class="sort-chip" data-act="prod-sort" data-val="last" aria-pressed="' + (ui.psort === 'last') + '">آخر بيع</button>' +
     '</div>';
   h += '<div id="products-list">' + productsListHTML() + '</div>';
   h += '<div class="row-2" style="margin-top:10px">';
@@ -1290,6 +1291,10 @@ function filteredProducts() {
     var ps = ui.psort || 'name';
     if (ps === 'low') return (Number(a.qty) || 0) - (Number(b.qty) || 0);
     if (ps === 'price') return (Number(b.sell) || 0) - (Number(a.sell) || 0);
+    if (ps === 'last') {
+      var lm = lastSaleMap();
+      return (lm[b.id] || 0) - (lm[a.id] || 0);
+    }
     if (ui.filter === 'all') {
       var sa = stockState(a) === 'ok' ? 1 : 0, sb = stockState(b) === 'ok' ? 1 : 0;
       if (sa !== sb) return sa - sb;
@@ -1325,7 +1330,8 @@ function productsListHTML() {
     h += '<span class="meta">' + (p.service ? 'خدمة · بدون مخزون' : esc(p.unit) + ' · شراء ' + num(p.buy)) +
       (lastMap[p.id] ? ' · آخر بيع ' + arDateShort(lastMap[p.id]) : ' · ما اتباع') + '</span></span>';
     h += '<span class="price"><span class="qstep"><i class="qs" data-act="qty-minus" data-id="' + p.id + '">−</i>' +
-      '<i class="qs" data-act="qty-plus" data-id="' + p.id + '">+</i></span>' +
+      '<i class="qs" data-act="qty-plus" data-id="' + p.id + '">+</i>' +
+      '<i class="qs svc-tgl" data-act="toggle-service" data-id="' + p.id + '" title="خدمة/بضاعة">' + (p.service ? 'خ' : 'ب') + '</i></span>' +
       '<span class="p" data-act="quick-price" data-id="' + p.id + '">' + num(p.sell) + '<small>' + CURRENCY + '</small>' + icon('edit', 'pen') + '</span>' +
       '<span class="q"><span class="pill ' + (p.service ? 'ok' : (s === 'ok' ? 'ok' : (s === 'out' ? 'out' : 'low'))) + '">' +
       (p.service ? 'خدمة' : (hasVariants(p) ? (s === 'out' ? 'نفدت' : 'باقي ' + num(totalQty(p)) + ' ' + esc(p.unit)) : stockLabel(p))) +
