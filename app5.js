@@ -59,18 +59,20 @@ function catalogLink() {
   var id = shopIdentity();
   if (!id) return '';
   var base = location.origin + location.pathname;
+  var pub = (db.settings && db.settings.shopPub) || '';
+  if (pub) return base + '?s=' + encodeURIComponent(id.id) + '&p=' + encodeURIComponent(pub);
   return base + '?s=' + encodeURIComponent(id.id) + '&k=' + encodeURIComponent(id.key);
 }
 /* الزبون: يستقبل هوية المحل من الرابط */
 function adoptShopFromUrl() {
   try {
     var q = new URLSearchParams(location.search || '');
-    var s = q.get('s'), k = q.get('k');
-    if (!s || !k) return;
+    var s = q.get('s'), k = q.get('k') || '', p = q.get('p') || '';
+    if (!s || (!k && !p)) return;
     if (db.settings.shopDevice) return; /* جهاز المحل ما بيتبدّلش */
     var cur = db.settings.customerShop;
-    if (cur && cur.id === s && cur.key === k) return;
-    db.settings.customerShop = { id: s, key: k, at: Date.now() };
+    if (cur && cur.id === s && cur.key === k && (cur.pub || '') === p) return;
+    db.settings.customerShop = { id: s, key: k, pub: p, at: Date.now() };
     saveDB();
   } catch (e) {}
 }
@@ -104,6 +106,73 @@ function mqDecrypt(shopKey, s) {
     return crypto.subtle.decrypt({ name: 'AES-GCM', iv: mqB64ToBytes(m[1]) }, k, mqB64ToBytes(m[2]));
   }).then(function (pt) { return JSON.parse(new TextDecoder().decode(pt)); }).catch(function () { return null; });
 }
+
+/* ================= v52: DK3 — مفتاح عام للمحل (ECDH P-256 + HKDF) ================= */
+var DK3_CURVE = { name: 'ECDH', namedCurve: 'P-256' };
+function mqPairGen() {
+  return crypto.subtle.generateKey(DK3_CURVE, true, ['deriveBits']).then(function (kp) {
+    return Promise.all([
+      crypto.subtle.exportKey('jwk', kp.privateKey),
+      crypto.subtle.exportKey('raw', kp.publicKey)
+    ]).then(function (a) {
+      return { pub: mqBytesToB64(new Uint8Array(a[1])), priv: a[0] };
+    });
+  });
+}
+function mqAes3(privJwk, pubB64) {
+  var enc = new TextEncoder();
+  return Promise.all([
+    crypto.subtle.importKey('jwk', privJwk, DK3_CURVE, false, ['deriveBits']),
+    crypto.subtle.importKey('raw', mqB64ToBytes(pubB64), DK3_CURVE, true, [])
+  ]).then(function (ks) {
+    return crypto.subtle.deriveBits({ name: 'ECDH', public: ks[1] }, ks[0], 256);
+  }).then(function (bits) {
+    return crypto.subtle.importKey('raw', bits, 'HKDF', false, ['deriveKey']);
+  }).then(function (base) {
+    return crypto.subtle.deriveKey(
+      { name: 'HKDF', hash: 'SHA-256', salt: enc.encode('dukkani-dk3-v1'), info: enc.encode('dukkani-channel-v1') },
+      base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  });
+}
+function mqSeal(privJwk, myPub, pubB64, obj) {
+  return mqAes3(privJwk, pubB64).then(function (k) {
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, k, new TextEncoder().encode(JSON.stringify(obj)))
+      .then(function (ct) {
+        return 'DK3.' + myPub + '.' + mqBytesToB64(iv) + '.' + mqBytesToB64(new Uint8Array(ct));
+      });
+  });
+}
+function mqSealTo(pubB64, obj) {
+  return mqPairGen().then(function (mine) {
+    return mqSeal(mine.priv, mine.pub, pubB64, obj).then(function (env) {
+      return { env: env, priv: mine.priv, pub: mine.pub };
+    });
+  });
+}
+function mqOpen(privJwk, s) {
+  if (!mqCryptoOK() || !privJwk) return Promise.resolve(null);
+  var m = String(s || '').trim().match(/^DK3\.([A-Za-z0-9+/=]+)\.([A-Za-z0-9+/=]+)\.([A-Za-z0-9+/=]+)$/);
+  if (!m) return Promise.resolve(null);
+  return mqAes3(privJwk, m[1]).then(function (k) {
+    return crypto.subtle.decrypt({ name: 'AES-GCM', iv: mqB64ToBytes(m[2]) }, k, mqB64ToBytes(m[3]));
+  }).then(function (pt) { return JSON.parse(new TextDecoder().decode(pt)); }).catch(function () { return null; });
+}
+function mqEphPubOf(s) {
+  var m = String(s || '').trim().match(/^DK3\.([A-Za-z0-9+/=]+)\./);
+  return m ? m[1] : '';
+}
+function shopPair() {
+  var s = db.settings || {};
+  if (s.shopPub && s.shopPriv) return Promise.resolve({ pub: s.shopPub, priv: s.shopPriv });
+  return mqPairGen().then(function (p) {
+    db.settings.shopPub = p.pub;
+    db.settings.shopPriv = p.priv;
+    saveDB();
+    return { pub: p.pub, priv: p.priv };
+  });
+}
+function catKey(pubB64) { return sha256Hex('dukkani-cat-v1|' + String(pubB64 || '')); }
 
 /* ================= عميل MQTT صغير ================= */
 var MQ_BROKER = 'wss://broker.hivemq.com:8884/mqtt';
@@ -274,10 +343,16 @@ function mqStartShopChannel() {
   var id = shopIdentity();
   if (!id || !mqCryptoOK()) return;
   mqConnect();
-  mqSubscribe(mqOrdersBase() + '/+', function (payload, retained) {
-    mqDecrypt(id.key, payload).then(function (msg) {
-      if (msg && msg.kind === 'order') mqTakeOrder(msg, retained);
+  shopPair().then(function (pair) {
+    mqSubscribe(mqOrdersBase() + '/+', function (payload, retained) {
+      mqOpen(pair.priv, payload).then(function (msg) {
+        if (msg && msg.kind === 'order') { msg.ephPub = mqEphPubOf(payload); mqTakeOrder(msg, retained); return; }
+        return mqDecrypt(id.key, payload).then(function (m2) {
+          if (m2 && m2.kind === 'order') mqTakeOrder(m2, retained);
+        });
+      });
     });
+    mqPublishCatalogIfChanged(true);
   });
 }
 function newOrderChime() {
@@ -319,7 +394,7 @@ function mqTakeOrder(msg, retained) {
       return { id: a[0], name: a[1], unit: a[2], qty: Number(a[3]) || 1, sell: Number(a[4]) || 0, service: !!a[5] };
     }),
     total: Number(msg.total) || 0, status: 'new', reply: '', note: msg.note || '',
-    via: 'mqtt', fromCustomer: msg.from || ''
+    via: 'mqtt', fromCustomer: msg.from || '', ephPub: msg.ephPub || ''
   };
   if (!req.items.length) return;
   db.requests.push(req);
@@ -332,7 +407,13 @@ function mqTakeOrder(msg, retained) {
 function mqSendReply(r) {
   var id = shopIdentity();
   if (!id || !r) return;
-  mqEncrypt(id.key, { v: 1, kind: 'reply', id: r.id, reply: r.reply || '', status: r.status || 'new', at: Date.now() })
+  var body = { v: 1, kind: 'reply', id: r.id, reply: r.reply || '', status: r.status || 'new', at: Date.now() };
+  if (r.ephPub) {
+    mqSealTo(r.ephPub, body).then(function (s) {
+      if (s && s.env) mqSendOrQueue('dukkani/' + id.id + '/replies3/' + r.id, s.env, true, 'reply');
+    }).catch(function () {});
+  }
+  mqEncrypt(id.key, body)
     .then(function (enc) { if (enc) mqSendOrQueue(mqRepliesBase() + '/' + r.id, enc, true, 'reply'); })
     .catch(function () {});
 }
@@ -348,27 +429,65 @@ function mqCustomerSendOrder(req) {
       return [i.id, i.name, i.unit || '', Number(i.qty) || 1, Number(i.sell) || 0, i.service ? 1 : 0];
     })
   };
+  var topic = 'dukkani/' + c.id + '/orders/' + req.id;
+  if (c.pub) {
+    return mqSealTo(c.pub, payload).then(function (s) {
+      if (!s || !s.env) return false;
+      db.settings.orderKeys = db.settings.orderKeys || {};
+      db.settings.orderKeys[req.id] = s.priv;
+      var ks = Object.keys(db.settings.orderKeys);
+      if (ks.length > 30) {
+        ks.slice(0, ks.length - 30).forEach(function (k) { delete db.settings.orderKeys[k]; });
+      }
+      saveDB();
+      return mqSendOrQueue(topic, s.env, true, 'order');
+    }).catch(function () { return false; });
+  }
   return mqEncrypt(c.key, payload).then(function (enc) {
-    var ok = mqSendOrQueue('dukkani/' + c.id + '/orders/' + req.id, enc, true, 'order');
-    return ok;
+    return mqSendOrQueue(topic, enc, true, 'order');
   }).catch(function () { return false; });
+}
+function applyCustomerReply(msg) {
+  if (!msg || msg.kind !== 'reply') return;
+  var hit = (db.requests || []).filter(function (r) { return r.id === msg.id; })[0];
+  if (!hit) return;
+  hit.reply = msg.reply || '';
+  if (msg.status && msg.status !== 'new') hit.status = msg.status;
+  saveDB();
+  try { render(); } catch (e) {}
+  toast('رد المحل على طلبك: ' + (msg.reply || 'اتحدّثت الحالة'), 'ok');
 }
 function mqStartCustomerChannel() {
   var c = customerShop();
   if (!c || !mqCryptoOK()) return;
   mqConnect();
-  mqSubscribe(mqCustomerRepliesBase() + '/+', function (payload) {
-    mqDecrypt(c.key, payload).then(function (msg) {
-      if (!msg || msg.kind !== 'reply') return;
-      var hit = (db.requests || []).filter(function (r) { return r.id === msg.id; })[0];
-      if (!hit) return;
-      hit.reply = msg.reply || '';
-      if (msg.status && msg.status !== 'new') hit.status = msg.status;
-      saveDB();
-      try { render(); } catch (e) {}
-      toast('رد المحل على طلبك: ' + (msg.reply || 'اتحدّثت الحالة'), 'ok');
+  if (c.pub) {
+    mqSubscribe(mqCatalogTopic(c.id) + '3', function (payload) {
+      mqDecrypt(catKey(c.pub), payload).then(mqTakeCatalog);
     });
+  }
+  if (c.key) {
+    mqSubscribe(mqCatalogTopic(c.id), function (payload) {
+      mqDecrypt(c.key, payload).then(mqTakeCatalog);
+    });
+  }
+  mqSubscribe('dukkani/' + c.id + '/replies3/+', function (payload) {
+    var keys = Object.keys((db.settings && db.settings.orderKeys) || {});
+    var tries = keys.slice(-12).reverse(), i = 0;
+    (function next() {
+      if (i >= tries.length) return;
+      var k = tries[i++];
+      mqOpen((db.settings.orderKeys || {})[k], payload).then(function (msg) {
+        if (msg && msg.kind === 'reply') applyCustomerReply(msg);
+        else next();
+      });
+    })();
   });
+  if (c.key) {
+    mqSubscribe(mqCustomerRepliesBase() + '/+', function (payload) {
+      mqDecrypt(c.key, payload).then(applyCustomerReply);
+    });
+  }
 }
 function mqBoot() {
   adoptShopFromUrl();
@@ -402,7 +521,10 @@ function mqIdentitySheet() {
     h += '<button class="btn btn-quiet btn-block" data-act="copy-catalog-link">' + icon('share') + 'نسخ الرابط</button>';
     h += '<p class="muted" style="font-size:12px;text-align:center;line-height:1.7">' +
       'الزبون يفتح الرابط ده مرة واحدة، وبعدها طلباته توصل هنا على طول بدون واتساب.<br>' +
-      'الكود والرابط سرّ المحل — اللي معاه الرابط يقدر يقرا رسائل القناة.</p>';
+      (db.settings.shopPub
+        ? 'الرابط فيه المفتاح العام للمحل بس — الطلبات والردود مشفّرة بمفتاح المحل الخاص، فحد معاه الرابط ما يقدرش يقراها.'
+        : 'الكود والرابط سرّ المحل — اللي معاه الرابط يقدر يقرا رسائل القناة.') +
+      '<br>كود المحل (12 حرف) لسه بيشتغل مع الأجهزة القديمة، والنسخة الاحتياطية فيها مفتاح المحل — خليها في مكان آمن.</p>';
   }
   h += '<button class="btn btn-quiet btn-block" data-act="close-sheet">تم</button></div>';
   openSheet(h);
@@ -439,9 +561,16 @@ function mqPublishCatalogIfChanged(force) {
   if (!force && h === mqCatHash) return;
   mqCatHash = h;
   var items = JSON.parse(json);
-  mqEncrypt(id.key, { v: 1, kind: 'catalog', at: Date.now(), items: items }).then(function (enc) {
+  var body = { v: 1, kind: 'catalog', at: Date.now(), items: items };
+  mqEncrypt(id.key, body).then(function (enc) {
     if (enc) mqPublish('dukkani/' + id.id + '/catalog', enc, true);
   }).catch(function () {});
+  var pub = (db.settings && db.settings.shopPub) || '';
+  if (pub) {
+    mqEncrypt(catKey(pub), body).then(function (enc) {
+      if (enc) mqPublish('dukkani/' + id.id + '/catalog3', enc, true);
+    }).catch(function () {});
+  }
 }
 function mqTakeCatalog(msg) {
   if (!msg || msg.kind !== 'catalog' || !msg.items) return;
@@ -458,22 +587,6 @@ function mqTakeCatalog(msg) {
 function mqCatalogTopic(id) { return 'dukkani/' + id + '/catalog'; }
 
 /* ================= تشغيل ================= */
-function mqBoot() {
-  adoptShopFromUrl();
-  if (!mqCryptoOK()) return;
-  if (shopIsCustomerDevice()) {
-    var c = customerShop();
-    mqConnect();
-    mqSubscribe(mqCatalogTopic(c.id), function (payload) {
-      mqDecrypt(c.key, payload).then(mqTakeCatalog);
-    });
-    mqStartCustomerChannel();
-    return;
-  }
-  if (!shopIsDevice() && db.settings && db.settings.adminPin) deviceRegister();
-  if (shopIsDevice()) { deviceRegister(); mqStartShopChannel(); }
-  setInterval(function () { mqFlushOutbox(); }, 20000);
-}
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', function () { setTimeout(mqBoot, 900); });
 } else {
