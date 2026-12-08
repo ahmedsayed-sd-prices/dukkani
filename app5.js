@@ -80,7 +80,7 @@ function adoptShopFromUrl() {
     }
     var cur = db.settings.customerShop;
     if (cur && cur.id === s && cur.key === k && (cur.pub || '') === p) return;
-    db.settings.customerShop = { id: s, key: k, pub: p, at: Date.now() };
+    db.settings.customerShop = { id: s, key: k, pub: p, legacy: (!p && !!k), at: Date.now() };
     saveDB();
   } catch (e) {}
 }
