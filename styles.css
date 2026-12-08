@@ -1928,3 +1928,23 @@ body.locked .bottom-nav, body.locked .tabbar { display: none; }
   padding: 0 4px; border-radius: 9px; background: var(--red); color: #fff; font-size: 10.5px; font-weight: 700;
   display: flex; align-items: center; justify-content: center; }
 .tab-badge[hidden] { display: none; }
+
+/* v55: شرائح التصنيفات */
+.cat-row { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 10px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.cat-row::-webkit-scrollbar { display: none; }
+.cat-chip { flex: none; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 13.5px; font-weight: 700; white-space: nowrap; }
+.cat-chip.on { background: var(--navy); border-color: var(--navy); color: #fff; }
+
+/* v55: سجل المصروفات */
+.exp-del { flex: none; border: 0; background: var(--red-l); color: var(--red); border-radius: 10px; padding: 8px; display: grid; place-items: center; }
+.exp-del svg { width: 16px; height: 16px; stroke: currentColor; fill: none; }
+
+/* v55: ملصقات الباركود */
+.lbl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; }
+.lbl { border: 1px dashed #9a9a9a; border-radius: 2.5mm; padding: 2mm 1.5mm; text-align: center; page-break-inside: avoid; break-inside: avoid; }
+.lbl-name { font-size: 9.5px; font-weight: 800; line-height: 1.25; }
+.lbl-price { font-size: 11px; font-weight: 900; margin-top: .5mm; }
+.lbl-bc { display: block; width: 100%; height: 11mm; margin: 1mm 0 0; }
+.lbl-code { font-size: 7.5px; letter-spacing: .6px; color: #444; }
+.doc--58 .lbl-grid { grid-template-columns: 1fr; }
+.doc--58 .lbl-name { font-size: 9px; }
