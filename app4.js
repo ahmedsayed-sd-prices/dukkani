@@ -245,7 +245,7 @@ var REQ_ST = { 'new': ['وصل للمحل', ''], accepted: ['المحل قبله
 function myOrdersSheet() {
   var list = (db.requests || []).slice().sort(function (a, b) { return b.ts - a.ts; }).slice(0, 15);
   var h = sheetHead('طلباتي');
-  h += '<div class="sheet-body"><div class="my-code"><span>كودك عند المحل</span><b dir="ltr">' + custCodeFmt(custCode()) + '</b><small>قوله للمحل لو اتصلت أو راسلت. ما بيتغير إلا لو غيرت التلفون.</small>' + (typeof relayLink === 'function' ? '<button class="mini ok" data-act="g-copy" style="height:34px;margin-top:6px">انسخ رابطك الشخصي</button>' : '') + '</div><div class="card list">';
+  h += '<div class="sheet-body"><div class="my-code"><span>كودك عند المحل</span><b dir="ltr">' + custCodeFmt(custCode()) + '</b><small>قوله للمحل لو اتصلت أو راسلت.</small>' + (typeof relayLink === 'function' ? '<button class="mini ok" data-act="g-copy" style="height:34px;margin-top:6px">انسخ رابطك الشخصي</button>' : '') + '</div><div class="card list">';
   if (!list.length) h += '<div class="list-row"><span class="grow"><span class="t">ما في طلبات بعد</span></span></div>';
   list.forEach(function (r) {
     var names = (r.items || []).map(function (i) { return i.name + ' ×' + num(i.qty); }).join('، ');
