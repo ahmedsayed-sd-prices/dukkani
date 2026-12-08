@@ -2,7 +2,14 @@
    يُحمّل بعد app3.js. البيانات كلها على الجهاز، وما فيش أي طلب شبكة. */
 
 function uiMode() { return (db.settings && db.settings.uiMode) || 'user'; }
-function setUiMode(m) { db.settings.uiMode = m; saveDB(); render(); }
+/* القفل في الذاكرة بس — ما بيتحفظش، فأول ما التطبيق يتفتح تاني لازم كلمة السر */
+var adminUnlocked = false;
+function setUiMode(m) {
+  db.settings.uiMode = m;
+  saveDB();
+  if (m !== 'admin') adminUnlocked = false;
+  render();
+}
 
 /* ---------- الاسم التشريفي للزائر ---------- */
 var GUEST_POOL = ['الضيف الكريم', 'الزول الطيب', 'عميل الدكان', 'الضيف العزيز', 'صاحب الطلب'];
@@ -156,9 +163,58 @@ function renderUser() {
 }
 function render() {
   if (!window.__abTick) { window.__abTick = 1; autoBackupTick(); }
-  if (uiMode() === 'user') { renderUser(); return; }
+  if (uiMode() === 'user') { document.body.classList.remove('locked'); renderUser(); return; }
+  if (!adminUnlocked) { renderLock(); return; }
   document.body.classList.remove('user-mode');
+  document.body.classList.remove('locked');
   renderAdmin();
+}
+
+/* ---------- v49: شاشة قفل لوحة الإدارة ---------- */
+function renderLock() {
+  var main = document.getElementById('main');
+  document.body.classList.remove('user-mode');
+  document.body.classList.add('locked');
+  var has = !!((db.settings && db.settings.adminPin) || '');
+  var h = '<div class="lock-wrap"><div class="lock-card">' +
+    '<div class="lock-ico">' + icon('gear') + '</div>' +
+    '<h2>لوحة الإدارة مقفولة</h2>' +
+    '<p class="muted">' + (has ? 'اكتب كلمة السر عشان تدخل.' : 'أول مرة: اختر كلمة سر للإدارة (4 أرقام على الأقل).') + '</p>' +
+    '<input id="pin-lock" class="lock-in" type="password" inputmode="numeric" autocomplete="current-password" placeholder="كلمة السر">' +
+    (has ? '' : '<input id="pin-lock2" class="lock-in" type="password" inputmode="numeric" autocomplete="new-password" placeholder="تأكيد كلمة السر">') +
+    '<div class="lock-err" id="lock-err"></div>' +
+    '<button class="btn btn-primary btn-block" data-act="lock-go">' + (has ? 'دخول' : 'حفظ وفتح الإدارة') + '</button>' +
+    '<button class="btn btn-quiet btn-block" data-act="lock-user">رجوع للكتالوج</button>' +
+    '</div></div>';
+  main.innerHTML = h;
+  if (window.__syncToTop) window.__syncToTop();
+}
+function lockGo() {
+  var has = !!((db.settings && db.settings.adminPin) || '');
+  var err = document.getElementById('lock-err');
+  var pin = (document.getElementById('pin-lock') || {}).value || '';
+  if (!has) {
+    var pin2 = (document.getElementById('pin-lock2') || {}).value || '';
+    if (String(pin).length < 4) { if (err) err.textContent = 'كلمة السر 4 أرقام على الأقل'; return; }
+    if (pin !== pin2) { if (err) err.textContent = 'التأكيد ما طابق — اكتب نفس الكلمة تاني'; return; }
+    pinSet(pin);
+    db.settings.uiMode = 'admin';
+    saveDB();
+    adminUnlocked = true;
+    render();
+    toast('تم — إنت في لوحة الإدارة', 'ok');
+    return;
+  }
+  if (pinVerify(pin)) {
+    adminUnlocked = true;
+    render();
+    toast('أهلاً — لوحة الإدارة', 'ok');
+  } else {
+    if (err) err.textContent = 'كلمة السر غلط — جرّب تاني';
+    toast('كلمة السر غلط', 'err');
+    var inp = document.getElementById('pin-lock');
+    if (inp) { inp.value = ''; inp.focus(); }
+  }
 }
 
 /* ---------- إرسال الطلب ---------- */
@@ -277,6 +333,81 @@ function setRequestStatus(id, st) {
 }
 
 /* ---------- بوابة الأدمن (PIN محفوظ مشفّر محلياً) ---------- */
+/* SHA-256 نقي بجافاسكربت — عشان كلمة السر تتخزن hash حقيقي مع salt */
+function sha256Hex(str) {
+  var K = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
+  var H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+  var s = unescape(encodeURIComponent(String(str))), n = s.length;
+  var w = [], i, j;
+  for (i = 0; i < n; i++) w[i >> 2] = (w[i >> 2] || 0) | (s.charCodeAt(i) << (24 - (i % 4) * 8));
+  w[n >> 2] = (w[n >> 2] || 0) | (0x80 << (24 - (n % 4) * 8));
+  var total = (((n + 8) >> 6) + 1) * 16;
+  for (i = 0; i < total; i++) w[i] = w[i] | 0;
+  w[total - 1] = n * 8;
+  function rotr(x, y) { return (x >>> y) | (x << (32 - y)); }
+  for (i = 0; i < total; i += 16) {
+    var a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], hh = H[7], m = [];
+    for (j = 0; j < 64; j++) {
+      if (j < 16) m[j] = w[i + j] | 0;
+      else {
+        var s0 = rotr(m[j - 15], 7) ^ rotr(m[j - 15], 18) ^ (m[j - 15] >>> 3);
+        var s1 = rotr(m[j - 2], 17) ^ rotr(m[j - 2], 19) ^ (m[j - 2] >>> 10);
+        m[j] = (m[j - 16] + s0 + m[j - 7] + s1) | 0;
+      }
+      var S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      var ch = (e & f) ^ (~e & g);
+      var t1 = (hh + S1 + ch + K[j] + m[j]) | 0;
+      var S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      var mj = (a & b) ^ (a & c) ^ (b & c);
+      var t2 = (S0 + mj) | 0;
+      hh = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+    }
+    H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;
+    H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + hh) | 0;
+  }
+  var out = '';
+  for (i = 0; i < 8; i++) out += ('00000000' + (H[i] >>> 0).toString(16)).slice(-8);
+  return out;
+}
+function pinSalt() {
+  var a = '';
+  try {
+    var b = new Uint8Array(8); crypto.getRandomValues(b);
+    for (var i = 0; i < b.length; i++) a += ('0' + b[i].toString(16)).slice(-2);
+  } catch (e) {
+    for (var k = 0; k < 16; k++) a += Math.floor(Math.random() * 16).toString(16);
+  }
+  return a;
+}
+function pinDigest(pin, salt) {
+  var h = sha256Hex(salt + ':' + String(pin));
+  for (var i = 0; i < 1200; i++) h = sha256Hex(h + ':' + salt);
+  return h;
+}
+function pinSet(pin) {
+  var salt = pinSalt();
+  db.settings.adminPinSalt = salt;
+  db.settings.adminPin = 'v2$' + salt + '$' + pinDigest(pin, salt);
+}
+function pinVerify(pin) {
+  var s = String((db.settings && db.settings.adminPin) || '');
+  if (!s) return false;
+  if (s.indexOf('v2$') === 0) {
+    var parts = s.split('$');
+    if (parts.length !== 3) return false;
+    return pinDigest(pin, parts[1]) === parts[2];
+  }
+  /* ترقية تلقائية من الصيغة القديمة غير المملّحة */
+  if (pinHash(pin) === s) { pinSet(pin); saveDB(); return true; }
+  return false;
+}
 function pinHash(v) {
   var h = 5381, s = 'dukkani|' + String(v || '');
   for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
@@ -303,17 +434,44 @@ function pinSetup() {
   var b = (document.getElementById('pin2') || {}).value || '';
   if (String(a).length < 4) { toast('كلمة السر 4 أرقام على الأقل', 'err'); return; }
   if (a !== b) { toast('التأكيد ما طابق', 'err'); return; }
-  db.settings.adminPin = pinHash(a);
+  pinSet(a);
+  adminUnlocked = true;
   setUiMode('admin');
   closeSheet();
   toast('تم — إنت في لوحة الإدارة', 'ok');
 }
 function pinLogin() {
   var a = (document.getElementById('pin1') || {}).value || '';
-  if (pinHash(a) !== db.settings.adminPin) { toast('كلمة السر غلط', 'err'); return; }
+  if (!pinVerify(a)) { toast('كلمة السر غلط', 'err'); return; }
+  adminUnlocked = true;
   setUiMode('admin');
   closeSheet();
   toast('أهلاً — لوحة الإدارة', 'ok');
+}
+function pinChangeSheet() {
+  var h = sheetHead('تغيير كلمة سر الإدارة');
+  h += '<div class="sheet-body">' +
+    '<div class="field"><label for="pc-old">كلمة السر الحالية</label>' +
+    '<input id="pc-old" type="password" inputmode="numeric" autocomplete="current-password"></div>' +
+    '<div class="field"><label for="pc-new">كلمة السر الجديدة</label>' +
+    '<input id="pc-new" type="password" inputmode="numeric" autocomplete="new-password"></div>' +
+    '<div class="field"><label for="pc-new2">تأكيد الجديدة</label>' +
+    '<input id="pc-new2" type="password" inputmode="numeric" autocomplete="new-password"></div>' +
+    '<button class="btn btn-primary btn-block" data-act="pin-change">حفظ كلمة السر</button>' +
+    '<button class="btn btn-quiet btn-block" data-act="close-sheet">إلغاء</button></div>';
+  openSheet(h);
+}
+function pinChange() {
+  var o = (document.getElementById('pc-old') || {}).value || '';
+  var n = (document.getElementById('pc-new') || {}).value || '';
+  var n2 = (document.getElementById('pc-new2') || {}).value || '';
+  if (!pinVerify(o)) { toast('كلمة السر الحالية غلط', 'err'); return; }
+  if (String(n).length < 4) { toast('كلمة السر 4 أرقام على الأقل', 'err'); return; }
+  if (n !== n2) { toast('التأكيد ما طابق', 'err'); return; }
+  pinSet(n);
+  saveDB();
+  closeSheet();
+  toast('اتغيرت كلمة السر — هتحتاجها المرة الجاية', 'ok');
 }
 
 /* ---------- أحداث واجهة المستخدم ---------- */
@@ -325,7 +483,9 @@ document.addEventListener('click', function (e) {
     'req-ok': 1, 'req-no': 1, 'req-all': 1, 'mode-user': 1, 'mode-admin': 1,
     'g-jump': 1, 'g-resend': 1, 'req-copy': 1, 'req-filter': 1, 'req-copy-all': 1, 'g-sub': 1, 'g-review': 1, 'g-empty': 1, 'g-ask': 1, 'g-again': 1, 'g-top': 1, 'g-share-list': 1, 'g-ask-q': 1, 'g-save-img': 1,
     'g-my-orders': 1, 'g-ask-item': 1, 'quick-prices': 1, 'qp-save': 1, 'reply-q': 1, 'req-q-clear': 1, 'req-csv': 1,
-    'autobak-info': 1, 'autobak-restore': 1, 'autobak-do': 1 };
+    'autobak-info': 1, 'autobak-restore': 1, 'autobak-do': 1,
+    'lock-go': 1, 'lock-user': 1, 'pin-change-sheet': 1, 'pin-change': 1, 'lock-now': 1,
+    'paste-order': 1, 'paste-read': 1, 'paste-save': 1 };
   if (!mine[act]) return;
   e.preventDefault(); e.stopPropagation();
   if (act === 'g-add') {
@@ -369,6 +529,14 @@ document.addEventListener('click', function (e) {
     var sq = (db.requests || []).filter(function (r) { return r.id === id; })[0];
     if (sq) orderBlob(sq).then(function (b) { if (b) { saveBlobAs(b, 'order-' + sq.id + '.png'); toast('حفظنا صورة الطلب', 'ok'); } });
   }
+  else if (act === 'lock-go') lockGo();
+  else if (act === 'lock-user') { setUiMode('user'); }
+  else if (act === 'pin-change-sheet') pinChangeSheet();
+  else if (act === 'pin-change') pinChange();
+  else if (act === 'lock-now') { closeSheet(); adminUnlocked = false; render(); toast('اتقفلت لوحة الإدارة', 'ok'); }
+  else if (act === 'paste-order') { pasteText = ''; pasteParsed = null; pasteOrderSheet(); }
+  else if (act === 'paste-read') pasteOrderRead();
+  else if (act === 'paste-save') pasteOrderSave();
   else if (act === 'g-my-orders') guestOrdersSheet();
   else if (act === 'g-ask-item') {
     var aq = 'السلام عليكم، بدور على صنف مش موجود في الكتالوج: ';
@@ -431,6 +599,7 @@ document.addEventListener('click', function (e) {
 
 document.addEventListener('input', function (e) {
   if (e.target && e.target.id === 'i-gnote') { guestNote = e.target.value; return; }
+  if (e.target && e.target.id === 'i-paste') { pasteText = e.target.value; return; }
   if (e.target && e.target.id === 'i-req-q') {
     reqQ = e.target.value;
     clearTimeout(window.__rqT);
@@ -472,6 +641,7 @@ function requestsSheet() {
   if (all.filter(function (r) { return r.status === 'new'; }).length) {
     h += '<button class="btn btn-quiet btn-block" data-act="req-copy-all">' + icon('copy') + 'نسخ كل الطلبات الجديدة</button>';
   }
+  h += '<button class="btn btn-quiet btn-block" data-act="paste-order">' + icon('wa') + 'لصق طلب من واتساب</button>';
   h += '<button class="btn btn-quiet btn-block" data-act="req-csv">' + icon('download') + 'تصدير الطلبات CSV</button>';
   h += '<div class="seg" role="group">' +
     '<button data-act="req-filter" data-val="all" aria-pressed="' + (reqFilter === 'all') + '">الكل (' + num(all.length) + ')</button>' +
@@ -572,6 +742,12 @@ function adminPrefsHTML() {
   h += '<button class="list-row" data-act="autobak-restore"><span class="thumb">' + icon('upload') + '</span>' +
     '<span class="grow"><span class="t">استعادة النسخة التلقائية</span><span class="s">ترجّع بيانات آخر نسخة تلقائية</span></span>' +
     '<svg class="chev"><use href="#i-chev"/></svg></button>';
+  h += '<button class="list-row" data-act="pin-change-sheet"><span class="thumb">' + icon('gear') + '</span>' +
+    '<span class="grow"><span class="t">تغيير كلمة سر الإدارة</span><span class="s">الكلمة مطلوبة كل مرة تفتح لوحة الإدارة</span></span>' +
+    '<svg class="chev"><use href="#i-chev"/></svg></button>';
+  h += '<button class="list-row" data-act="lock-now"><span class="thumb amber">' + icon('x') + '</span>' +
+    '<span class="grow"><span class="t">اقفل لوحة الإدارة الآن</span><span class="s">ترجع شاشة كلمة السر على طول</span></span>' +
+    '<svg class="chev"><use href="#i-chev"/></svg></button>';
   h += '</div>';
   return h;
 }
@@ -636,6 +812,62 @@ function guestOrdersSheet() {
   }
   h += '<button class="btn btn-quiet btn-block" data-act="close-sheet">تم</button></div>';
   openSheet(h);
+}
+
+/* ---------- v49: لصق طلب من واتساب ---------- */
+var pasteText = '', pasteParsed = null;
+function pasteOrderSheet() {
+  var h = sheetHead('لصق طلب من واتساب');
+  h += '<div class="sheet-body">';
+  h += '<p class="muted" style="font-size:12.5px;text-align:center;line-height:1.7">' +
+    'الصق هنا نص الرسالة اللي وصلتك على واتساب — الأصناف والأسعار وكود الطلب اللي تحت.</p>';
+  h += '<div class="field"><label for="i-paste">نص الرسالة</label>' +
+    '<textarea id="i-paste" rows="6" placeholder="الصق الرسالة هنا">' + esc(pasteText) + '</textarea></div>';
+  if (pasteParsed && pasteParsed === 'bad') {
+    h += '<div class="card empty">' + icon('alert') + 'النص ده مش طلب من التطبيق.</div>';
+  }
+  if (pasteParsed && pasteParsed.ok) {
+    var pr = pasteParsed.req;
+    var dup = (db.requests || []).some(function (r) { return r.id === pr.id; });
+    h += '<div class="card list">';
+    h += '<div class="list-row"><span class="grow"><span class="t">' + esc(pr.name) + '</span>' +
+      '<span class="s">' + arDateShort(pr.ts) + ' ' + arTime(pr.ts) + (pr.note ? ' · ملاحظة: ' + esc(pr.note) : '') + '</span></span>' +
+      '<span class="end"><span class="amt">' + money0(pr.total) + '</span></span></div>';
+    (pr.items || []).forEach(function (it) {
+      h += '<div class="list-row"><span class="grow"><span class="t">' + esc(it.name) + '</span>' +
+        '<span class="s">' + (it.service ? 'خدمة' : num(it.qty) + ' ' + esc(it.unit || '') + ' × ' + num(it.sell)) + '</span></span>' +
+        '<span class="end"><span class="amt">' + money0(it.sell * it.qty) + '</span></span></div>';
+    });
+    h += '</div>';
+    if (dup) {
+      h += '<div class="card empty">' + icon('alert') + 'الطلب ده مسجل قبل كده.</div>';
+    } else {
+      h += '<button class="btn btn-primary btn-block" data-act="paste-save">سجّل الطلب</button>';
+    }
+  }
+  h += '<button class="btn btn-quiet btn-block" data-act="paste-read">اقرأ الطلب من النص</button>';
+  h += '<button class="btn btn-quiet btn-block" data-act="close-sheet">إلغاء</button></div>';
+  openSheet(h);
+}
+function pasteOrderRead() {
+  var ta = document.getElementById('i-paste');
+  pasteText = ta ? ta.value : pasteText;
+  var r = parseOrderCode(pasteText);
+  pasteParsed = r.ok ? r : 'bad';
+  pasteOrderSheet();
+}
+function pasteOrderSave() {
+  if (!pasteParsed || !pasteParsed.ok) { toast('النص ده مش طلب من التطبيق', 'err'); return; }
+  var r = pasteParsed.req;
+  db.requests = db.requests || [];
+  if (db.requests.some(function (x) { return x.id === r.id; })) { toast('الطلب ده مسجل قبل كده', 'err'); return; }
+  db.requests.push(r);
+  audit('paste-order', 'طلب ملصوق من واتساب · ' + r.name + ' · ' + money0(r.total));
+  saveDB();
+  pasteText = ''; pasteParsed = null;
+  render();
+  requestsSheet();
+  toast('اتسجل الطلب من واتساب', 'ok');
 }
 
 /* ---------- v48: تعديل أسعار سريع ---------- */
@@ -866,11 +1098,15 @@ function requestToInvoice(id) {
   var items = [], total = 0, cost = 0;
   (r.items || []).forEach(function (i) {
     var p = productById(i.id);
-    if (!p) return;
     var q = Number(i.qty) || 0;
-    items.push({ id: p.id, vid: '', name: p.name, unit: p.unit, qty: q, sell: Number(p.sell) || 0, buy: Number(p.buy) || 0 });
-    total += (Number(p.sell) || 0) * q;
-    cost += (Number(p.buy) || 0) * q;
+    var sell = p ? (Number(p.sell) || 0) : (Number(i.sell) || 0);
+    var buy = p ? (Number(p.buy) || 0) : 0;
+    items.push({
+      id: p ? p.id : (i.id || ''), vid: '', name: p ? p.name : (i.name || ''),
+      unit: p ? p.unit : (i.unit || ''), qty: q, sell: sell, buy: buy
+    });
+    total += sell * q;
+    cost += buy * q;
   });
   if (!items.length) { toast('أصناف الطلب مش موجودة', 'err'); return; }
   var sh = openShift();
@@ -1138,6 +1374,45 @@ function waNumber() {
   if (p.indexOf('249') !== 0) p = '249' + p;
   return p;
 }
+function b64utf8(s) {
+  try { return btoa(unescape(encodeURIComponent(String(s)))); } catch (e) { return ''; }
+}
+function unb64utf8(s) {
+  try { return decodeURIComponent(escape(atob(String(s)))); } catch (e) { return ''; }
+}
+function orderCodeBlock(req) {
+  var payload = {
+    v: 1, id: req.id, ts: req.ts, name: req.name || '', total: req.total, note: req.note || '',
+    items: (req.items || []).map(function (i) {
+      return [i.id, i.name, i.unit || '', Number(i.qty) || 1, Number(i.sell) || 0, i.service ? 1 : 0];
+    })
+  };
+  return '--- كود الطلب (متلزمش تغيّره) ---\nDK1.' + b64utf8(JSON.stringify(payload)) + '\n--- نهاية كود الطلب ---';
+}
+function parseOrderCode(text) {
+  var s = String(text || '');
+  var m = s.match(/DK1\.([A-Za-z0-9+/=\s]+)/);
+  if (!m) return { ok: false, why: 'nocode' };
+  var raw = m[1].replace(/\s+/g, '');
+  var json = unb64utf8(raw);
+  if (!json) return { ok: false, why: 'bad' };
+  var d = null;
+  try { d = JSON.parse(json); } catch (e) { return { ok: false, why: 'bad' }; }
+  if (!d || !d.items || !d.items.length) return { ok: false, why: 'bad' };
+  var items = d.items.map(function (a) {
+    return { id: a[0], name: a[1], unit: a[2], qty: Number(a[3]) || 1, sell: Number(a[4]) || 0, service: !!a[5] };
+  });
+  var total = Number(d.total);
+  if (!isFinite(total)) total = items.reduce(function (t, i) { return t + i.sell * i.qty; }, 0);
+  return {
+    ok: true,
+    req: {
+      id: d.id || uid('r'), ts: Number(d.ts) || Date.now(), name: d.name || 'عميل واتساب',
+      items: items, total: Math.round(total * 100) / 100, status: 'new', reply: '',
+      note: d.note || '', fromPaste: true
+    }
+  };
+}
 function orderText(req) {
   var t = 'طلب جديد من ' + (req.name || 'زائر') + '\n' + ((db.shop && db.shop.name) || '') + '\n';
   t += '———————————\n';
@@ -1150,6 +1425,7 @@ function orderText(req) {
   t += 'الإجمالي: ' + num(Math.round(req.total)) + ' ' + CURRENCY + '\n';
   if (req.note) t += 'ملاحظة: ' + req.note + '\n';
   t += isoLtr(arDateShort(req.ts) + ' · ' + arTime(req.ts));
+  t += '\n\n' + orderCodeBlock(req);
   return t;
 }
 function orderCanvas(req) {
