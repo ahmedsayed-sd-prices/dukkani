@@ -485,7 +485,11 @@ document.addEventListener('click', function (e) {
   else if (act === 'g-sort') { guestSort = id; render(); }
   else if (act === 'g-mine') myOrdersSheet();
   else if (act === 'g-again') reorder(id);
-  else if (act === 'g-empty') { guestCart = {}; saveCart(); closeSheet(); render(); toast('السلة اتفرغت', 'ok'); }
+  else if (act === 'g-empty') {
+    confirmSheet('تفريغ السلة', 'هنشيل كل الأصناف من السلة. متأكد؟', 'فرّغ السلة', function () {
+      guestCart = {}; saveCart(); closeSheet(); render(); toast('السلة اتفرغت', 'ok');
+    });
+  }
   else if (act === 'g-send') guestSubmit();
   else if (act === 'g-refresh') { toast('بنحدّث القائمة…', 'ok'); if (typeof relayPullCatalog === 'function') relayPullCatalog(true); }
   else if (act === 'g-copy') copyMyLink();
