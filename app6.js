@@ -136,7 +136,7 @@ document.addEventListener('click', function (e) {
   var el = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
   if (!el) return;
   var act = el.dataset.act;
-  var mine = { 'hours-sheet': 1, 'hours-toggle': 1, 'hours-save': 1, 'hours-closed': 1, 'req-archive': 1, 'sound-toggle': 1, 'g-again-one': 1 };
+  var mine = { 'hours-sheet': 1, 'hours-toggle': 1, 'hours-save': 1, 'hours-closed': 1, 'req-archive': 1, 'sound-toggle': 1, 'g-again-one': 1, 'setup-done': 1, 'g-share-cat': 1 };
   if (!mine[act]) return;
   e.preventDefault(); e.stopPropagation();
   if (act === 'hours-sheet') hoursSheet();
@@ -144,6 +144,18 @@ document.addEventListener('click', function (e) {
   else if (act === 'hours-save') hoursSave();
   else if (act === 'hours-closed') hoursClosedToggle();
   else if (act === 'req-archive') archiveOldRequests();
+  else if (act === 'setup-done') setupDone();
+  else if (act === 'g-share-cat') {
+    var link = (typeof catalogLink === 'function') ? catalogLink() : '';
+    if (!link) { toast('القناة لسه بتتظبط — جرّب بعد لحظة', 'err'); return; }
+    var nm = (db.shop && db.shop.name) || 'المحل';
+    var txt = 'كتالوج ' + nm + ' — اختار أصنافك وابعت طلبك:\n' + link;
+    if (navigator.share) {
+      navigator.share({ title: nm, text: txt, url: link }).catch(function () {
+        copyText(link); toast('نسخنا رابط الكتالوج', 'ok');
+      });
+    } else { copyText(link); toast('نسخنا رابط الكتالوج — ابعته لزبونك', 'ok'); }
+  }
   else if (act === 'g-again-one') {
     var pr = (db.requests || []).filter(function (r) { return r.id === el.dataset.id; })[0];
     if (!pr) return;
