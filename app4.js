@@ -283,14 +283,14 @@ function reqContactHTML(r) {
   if (r.note) t.push(esc(r.note));
   return t.length ? '<span class="s">' + t.join(' · ') + '</span>' : '';
 }
-function requestsSectionHTML() {
+function requestsSectionHTML(all) {
   var list = (db.requests || []).slice().sort(function (a, b) { return b.ts - a.ts; });
   var fresh = list.filter(function (r) { return r.status === 'new'; });
   if (!list.length) return '';
   var h = '<div class="h-sec"><span>طلبات العملاء' + (fresh.length ? ' (' + num(fresh.length) + ' جديد)' : '') + '</span>' +
-    '<button class="h-lnk" data-act="req-all">الكل</button></div>';
+    (all ? '' : '<button class="h-lnk" data-act="req-all">الكل</button>') + '</div>';
   h += '<div class="card list">';
-  list.slice(0, 4).forEach(function (r) {
+  list.slice(0, all ? 200 : 4).forEach(function (r) {
     var names = r.items.map(function (i) { return i.name + ' ×' + num(i.qty); }).join('، ');
     h += '<div class="list-row"><span class="thumb' + (r.status === 'new' ? ' amber' : '') + '">' + icon('user') + '</span>' +
       '<span class="grow"><span class="t">' + esc(r.name) + '</span>' +
