@@ -95,6 +95,9 @@ function userGridHTML() {
   }
   var h = '';
   if (!q) h += '<button class="share-list" data-act="g-share-list">' + icon('share') + 'شارك قائمة الأسعار</button>';
+  if (!q && typeof shopIsDevice === 'function' && shopIsDevice() && typeof catalogLink === 'function' && catalogLink()) {
+    h += '<button class="share-list share-cat" data-act="g-share-cat">' + icon('share') + 'شارك الكتالوج مع زبون</button>';
+  }
   if (q) h += '<p class="res-count">' + num(have.length + svcs.length + gone.length) + ' نتيجة لـ «' + esc(guestQ) + '»</p>';
   if (!q && (have.length || svcs.length || gone.length)) {
     h += '<div class="jump-row">';
@@ -186,8 +189,77 @@ function renderUser() {
   document.body.classList.add('user-mode');
   if (window.__syncToTop) window.__syncToTop();
 }
+/* v54: هيدر التطبيق بيتبع بيانات المحل — محل جديد ما بيوريش اسم ولا رقم الديمو */
+function syncShopChrome() {
+  var fresh = needsSetup();
+  var nm = fresh ? '' : ((db.shop && db.shop.name) || '');
+  var ph = fresh ? '' : ((db.shop && db.shop.phone) || '');
+  var t = document.getElementById('shopNameTop');
+  if (t) t.textContent = nm || 'دكان جديد';
+  var sub = document.getElementById('shopSubTop');
+  if (sub) sub.textContent = nm ? 'نظام إدارة المحل والمبيعات' : 'إعداد أول مرة';
+  var bar = document.querySelector('.contact-bar');
+  if (bar) bar.style.display = ph ? '' : 'none';
+  var cbn = document.getElementById('cbName'); if (cbn) cbn.textContent = nm;
+  var cbp = document.getElementById('cbPhone'); if (cbp) cbp.textContent = ph;
+  var cbc = document.getElementById('cbCall'); if (cbc) cbc.setAttribute('href', 'tel:' + ph);
+  var cbw = document.getElementById('cbWa');
+  if (cbw) cbw.setAttribute('href', 'https://wa.me/' + (typeof waNumber === 'function' ? waNumber(ph) : ph));
+}
+function needsSetup() {
+  try {
+    var q0 = new URLSearchParams(location.search || '');
+    if (q0.get('s') && (q0.get('p') || q0.get('k'))) return false; /* رابط محل = صفحة زبون */
+  } catch (e0) {}
+  if (typeof shopIsCustomerDevice === 'function' && shopIsCustomerDevice()) return false;
+  if (typeof customerShop === 'function' && customerShop()) return false;
+  if (db.settings.setupDone) return false;
+  if (db.settings.adminPin) return false;
+  if ((db.products || []).length) return false;
+  return true;
+}
+function renderSetup() {
+  var main = document.getElementById('main');
+  document.body.classList.remove('user-mode');
+  document.body.classList.add('locked');
+  main.innerHTML = '<div class="lock-wrap"><div class="lock-card">' +
+    '<div class="lock-ico">' + icon('box') + '</div>' +
+    '<h2>دكانك الجديد</h2>' +
+    '<p class="muted">اسم المحل وكلمة سر الإدارة بس — كود المحل ومفتاح القناة بيتظبطوا لوحدهم.</p>' +
+    '<input id="su-name" class="lock-in name-in" autocomplete="off" placeholder="اسم المحل">' +
+    '<input id="su-pin" class="lock-in" type="password" inputmode="numeric" autocomplete="new-password" placeholder="كلمة سر الإدارة">' +
+    '<input id="su-pin2" class="lock-in" type="password" inputmode="numeric" autocomplete="new-password" placeholder="تأكيد كلمة السر">' +
+    '<div class="lock-err" id="su-err"></div>' +
+    '<button class="btn btn-primary btn-block" data-act="setup-done">' + icon('check') + 'ابدأ</button>' +
+    '</div></div>';
+  try { syncShopChrome(); } catch (e) {}
+  if (window.__syncToTop) window.__syncToTop();
+}
+function setupDone() {
+  var nm = ((document.getElementById('su-name') || {}).value || '').trim();
+  var p1 = (document.getElementById('su-pin') || {}).value || '';
+  var p2 = (document.getElementById('su-pin2') || {}).value || '';
+  var err = document.getElementById('su-err');
+  if (nm.length < 2) { if (err) err.textContent = 'اكتب اسم المحل'; return; }
+  if (String(p1).length < 4) { if (err) err.textContent = 'كلمة السر 4 أرقام على الأقل'; return; }
+  if (p1 !== p2) { if (err) err.textContent = 'التأكيد ما طابق — اكتب نفس الكلمة تاني'; return; }
+  db.shop = db.shop || {};
+  db.shop.name = nm;
+  if (!db.shop.phone || db.shop.phone === DEFAULT_SHOP.phone) db.shop.phone = '';
+  pinSet(p1);
+  db.settings.setupDone = true;
+  db.settings.uiMode = 'admin';
+  if (typeof deviceRegister === 'function') deviceRegister();
+  if (typeof shopPair === 'function') { try { shopPair(); } catch (e) {} }
+  saveDB();
+  adminUnlocked = true;
+  render();
+  toast('مبروك — دكانك جاهز', 'ok');
+}
 function render() {
   try { updateReqBadge(); } catch (e) {}
+  try { syncShopChrome(); } catch (e) {}
+  if (needsSetup()) { renderSetup(); return; }
   if (!window.__abTick) { window.__abTick = 1; autoBackupTick(); }
   if (typeof mqPublishCatalogIfChanged === 'function') { try { mqPublishCatalogIfChanged(); } catch (e) {} }
   if (uiMode() === 'user') { document.body.classList.remove('locked'); renderUser(); return; }
