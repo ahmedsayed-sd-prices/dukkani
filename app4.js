@@ -152,10 +152,11 @@ function userBarHTML() {
 }
 function renderUser() {
   if (!window.__gcLoaded) { window.__gcLoaded = 1; gcLoad(); }
+  var cs0 = (typeof customerShop === 'function') ? customerShop() : null;
+  if (needsShopCode()) { renderShopCode(); return; }
   var main = document.getElementById('main');
   var h = '';
-  h += '<div class="guest-top"><span class="gt-name">' + esc(db.shop.name || '') + '</span>' +
-    '<button class="admin-link" data-act="g-admin" aria-label="دخول الإدارة">' + icon('gear') + 'الأدمن</button></div>';
+  h += '<div class="guest-top"><span class="gt-name" data-hold="admin">' + esc(db.shop.name || (cs0 ? cs0.name : '') || '') + '</span></div>';
   h += welcomeHTML();
   h += orderViaNoteHTML();
   var __cs = (typeof customerShop === 'function') ? customerShop() : null;
@@ -196,13 +197,14 @@ function renderUser() {
 }
 /* v54: هيدر التطبيق بيتبع بيانات المحل — محل جديد ما بيوريش اسم ولا رقم الديمو */
 function syncShopChrome() {
-  var fresh = needsSetup();
-  var nm = fresh ? '' : ((db.shop && db.shop.name) || '');
-  var ph = fresh ? '' : ((db.shop && db.shop.phone) || '');
+  var cs = (typeof customerShop === 'function') ? customerShop() : null;
+  var adm = (typeof uiMode === 'function') && uiMode() === 'admin';
+  var nm = adm ? ((db.shop && db.shop.name) || '') : ((cs && cs.name) || (db.shop && db.shop.name) || '');
+  var ph = adm ? ((db.shop && db.shop.phone) || '') : ((cs && cs.phone) || (db.shop && db.shop.phone) || '');
   var t = document.getElementById('shopNameTop');
-  if (t) t.textContent = nm || 'دكان جديد';
+  if (t) t.textContent = nm || 'دكاني';
   var sub = document.getElementById('shopSubTop');
-  if (sub) sub.textContent = nm ? 'نظام إدارة المحل والمبيعات' : 'إعداد أول مرة';
+  if (sub) sub.textContent = adm ? 'نظام إدارة المحل والمبيعات' : 'كتالوج المحل';
   var bar = document.querySelector('.contact-bar');
   if (bar) bar.style.display = ph ? '' : 'none';
   var cbn = document.getElementById('cbName'); if (cbn) cbn.textContent = nm;
@@ -264,7 +266,6 @@ function setupDone() {
 function render() {
   try { updateReqBadge(); } catch (e) {}
   try { syncShopChrome(); } catch (e) {}
-  if (needsSetup()) { renderSetup(); return; }
   if (!window.__abTick) { window.__abTick = 1; autoBackupTick(); }
   if (typeof mqPublishCatalogIfChanged === 'function') { try { mqPublishCatalogIfChanged(); } catch (e) {} }
   if (uiMode() === 'user') { document.body.classList.remove('locked'); renderUser(); return; }
@@ -275,22 +276,62 @@ function render() {
 }
 
 /* ---------- v49: شاشة قفل لوحة الإدارة ---------- */
+
+/* ---------- v56: التطبيق بيتفتح صفحة زبون، واللوحة ليها كلمة سر واحدة ---------- */
+function needsShopCode() {
+  if (typeof customerShop === 'function' && customerShop()) return false;
+  if (typeof shopIsDevice === 'function' && shopIsDevice()) return false;
+  if ((db.products || []).length) return false;
+  if (db.settings && db.settings.adminPin) return false;
+  return true;
+}
+function renderShopCode() {
+  var main = document.getElementById('main');
+  document.body.classList.add('user-mode');
+  document.body.classList.remove('locked');
+  main.innerHTML = '<div class="lock-wrap"><div class="lock-card">' +
+    '<div class="lock-ico">' + icon('grid') + '</div>' +
+    '<h2>كود المحل</h2>' +
+    '<p class="muted">اكتب كود المحل اللي صاحبه باعتهولك (12 حرف) عشان تشوف الكتالوج وتبعت طلبك.</p>' +
+    '<input id="shop-code-in" class="lock-in" dir="ltr" maxlength="14" autocomplete="off" placeholder="ABCD-EFGH-JKLM">' +
+    '<div class="lock-err" id="code-err"></div>' +
+    '<button class="btn btn-primary btn-block" data-act="g-use-code">' + icon('check') + 'افتح الكتالوج</button>' +
+    '</div></div>';
+  if (window.__syncToTop) window.__syncToTop();
+}
+function useShopCode() {
+  var el = document.getElementById('shop-code-in');
+  var c = String((el && el.value) || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  var err = document.getElementById('code-err');
+  if (c.length !== 12) { if (err) err.textContent = 'الكود 12 حرف بالضبط'; return; }
+  db.settings.customerShop = { id: shopIdFromCode(c), key: shopKeyFromCode(c), pub: '', code: c, at: Date.now() };
+  saveDB();
+  if (typeof mqStartCustomerChannel === 'function') { try { mqStartCustomerChannel(); } catch (e) {} }
+  render();
+  toast('اتفتح كتالوج المحل', 'ok');
+}
+function openAdminGate() {
+  db.settings.uiMode = 'admin';
+  adminUnlocked = false;
+  saveDB();
+  render();
+}
+var __holdT = null;
+function __holdClear() { if (__holdT) { clearTimeout(__holdT); __holdT = null; } }
+document.addEventListener('pointerdown', function (e) {
+  var t = e.target && e.target.closest ? e.target.closest('[data-hold="admin"]') : null;
+  if (!t) return;
+  if (typeof uiMode === 'function' && uiMode() === 'admin') return;
+  __holdClear();
+  __holdT = setTimeout(function () { __holdClear(); openAdminGate(); }, 2000);
+}, true);
+document.addEventListener('pointerup', __holdClear, true);
+document.addEventListener('pointercancel', __holdClear, true);
+document.addEventListener('pointermove', function (e) { if (e.movementX || e.movementY) __holdClear(); }, true);
 function renderLock() {
   var main = document.getElementById('main');
   document.body.classList.remove('user-mode');
   document.body.classList.add('locked');
-  if (typeof shopIsCustomerDevice === 'function' && shopIsCustomerDevice()) {
-    main.innerHTML = '<div class="lock-wrap"><div class="lock-card">' +
-      '<div class="lock-ico">' + icon('alert') + '</div>' +
-      '<h2>الجهاز ده مش جهاز المحل</h2>' +
-      '<p class="muted">لوحة الإدارة بتفتح من جهاز المحل. لو ده جهاز المحل، اكتب كود الاستعادة.</p>' +
-      '<input id="pin-lock" class="lock-in" dir="ltr" autocomplete="off" placeholder="كود الاستعادة 12 حرف">' +
-      '<div class="lock-err" id="lock-err"></div>' +
-      '<button class="btn btn-primary btn-block" data-act="device-recover">استخدم الكود</button>' +
-      '<button class="btn btn-quiet btn-block" data-act="lock-user">رجوع للكتالوج</button>' +
-      '</div></div>';
-    return;
-  }
   var has = !!((db.settings && db.settings.adminPin) || '');
   var h = '<div class="lock-wrap"><div class="lock-card">' +
     '<div class="lock-ico">' + icon('gear') + '</div>' +
@@ -314,7 +355,7 @@ function lockGo() {
     if (String(pin).length < 4) { if (err) err.textContent = 'كلمة السر 4 أرقام على الأقل'; return; }
     if (pin !== pin2) { if (err) err.textContent = 'التأكيد ما طابق — اكتب نفس الكلمة تاني'; return; }
     pinSet(pin);
-    if (typeof deviceRegister === 'function') deviceRegister();
+  /* v56: هوية المحل بتتعمل من زر صريح في اللوحة، مش من فتح الكلمة */
     db.settings.uiMode = 'admin';
     saveDB();
     adminUnlocked = true;
@@ -589,7 +630,7 @@ function pinSetup() {
   if (String(a).length < 4) { toast('كلمة السر 4 أرقام على الأقل', 'err'); return; }
   if (a !== b) { toast('التأكيد ما طابق', 'err'); return; }
   pinSet(a);
-  if (typeof deviceRegister === 'function') deviceRegister();
+  /* v56: هوية المحل بتتعمل من زر صريح في اللوحة، مش من فتح الكلمة */
   adminUnlocked = true;
   setUiMode('admin');
   closeSheet();
