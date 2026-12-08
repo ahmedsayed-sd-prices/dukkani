@@ -568,7 +568,8 @@ function mqPublishCatalogIfChanged(force) {
   if (!force && h === mqCatHash) return;
   mqCatHash = h;
   var items = JSON.parse(json);
-  var body = { v: 1, kind: 'catalog', at: Date.now(), items: items, pub: (db.settings && db.settings.shopPub) || '' };
+  var body = { v: 1, kind: 'catalog', at: Date.now(), items: items, pub: (db.settings && db.settings.shopPub) || '',
+    nm: (db.shop && db.shop.name) || '', ph: (db.shop && db.shop.phone) || '' };
   mqEncrypt(id.key, body).then(function (enc) {
     if (enc) mqPublish('dukkani/' + id.id + '/catalog', enc, true);
   }).catch(function () {});
@@ -599,6 +600,14 @@ function mqTakeCatalog(msg) {
       service: !!a[4], available: a[5] !== 0, remote: true };
   });
   db.settings.remoteCatalogAt = Date.now();
+  /* v57: اسم المحل ورقمه بيوصلوا مع الكتالوج — الهيدر بيكتب اسم المحل الحقيقي مش «دكاني» */
+  try {
+    var csN = customerShop();
+    if (csN) {
+      if (msg.nm && String(msg.nm).trim()) csN.name = String(msg.nm).trim().slice(0, 60);
+      if (msg.ph && String(msg.ph).trim()) csN.phone = String(msg.ph).trim().slice(0, 24);
+    }
+  } catch (eN) {}
   saveDB();
   try { render(); } catch (e) {}
 }
