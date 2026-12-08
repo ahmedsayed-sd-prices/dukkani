@@ -236,6 +236,13 @@ function settingsSheet() {
   h += '<div class="info-row"><span class="lbl">رقم الهاتف</span><span class="val iso" dir="ltr">' + esc(db.shop.phone || '—') + '</span></div>';
   h += '</div>';
   h += '<p class="muted" style="font-size:12.5px;text-align:center;line-height:1.7">الاسم والرقم ثابتين في هذا الإصدار، وبيظهروا في أعلى التطبيق وفي الإيصال المطبوع.</p>';
+  h += '<div class="card" style="padding:12px 14px;margin-top:10px">' +
+    '<div class="set-row"><span class="grow"><b>يفتح التطبيق على</b>' +
+    '<span class="s">الوضع اللي يبدأ بيه كل مرة</span></span>' +
+    '<span class="seg-mini">' +
+    '<button data-act="mode-user" aria-pressed="' + (uiMode() === 'user') + '">الكتالوج</button>' +
+    '<button data-act="mode-admin" aria-pressed="' + (uiMode() === 'admin') + '">الإدارة</button>' +
+    '</span></div></div>';
   h += '<p class="muted" style="font-size:12.5px;text-align:center">البيانات محفوظة على هذا الجهاز فقط.<br>خد نسخة احتياطية بين فترة وفترة.</p>';
   h += '</div>';
   openSheet(h);
@@ -624,6 +631,16 @@ document.addEventListener('click', function (e) {
     case 'edit-product': productFormSheet(id); break;
     case 'filter': ui.filter = val; render(); break;
     case 'prod-sort': ui.psort = t.dataset.val || 'name'; render(); break;
+    case 'qty-plus':
+    case 'qty-minus': {
+      var __qp = productById(id);
+      if (__qp) {
+        var __d = act === 'qty-plus' ? 1 : -1;
+        __qp.qty = Math.max(0, Math.round(((Number(__qp.qty) || 0) + __d) * 100) / 100);
+        saveDB(); render();
+      }
+      break;
+    }
     case 'duplicate-product': {
       var __src = productById(id);
       if (!__src) break;
