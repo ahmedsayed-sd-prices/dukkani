@@ -631,6 +631,15 @@ document.addEventListener('click', function (e) {
     case 'edit-product': productFormSheet(id); break;
     case 'filter': ui.filter = val; render(); break;
     case 'prod-sort': ui.psort = t.dataset.val || 'name'; render(); break;
+    case 'toggle-service': {
+      var __ts = productById(id);
+      if (__ts) {
+        __ts.service = !__ts.service;
+        saveDB(); render();
+        toast(__ts.service ? __ts.name + ' بقى خدمة' : __ts.name + ' رجع بضاعة', 'ok');
+      }
+      break;
+    }
     case 'qty-plus':
     case 'qty-minus': {
       var __qp = productById(id);
