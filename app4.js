@@ -25,6 +25,7 @@ function welcomeHTML() {
 
 /* ---------- سلة الزائر ---------- */
 var guestCart = {};
+var cartLoaded = false;
 function guestCount() { var n = 0; for (var k in guestCart) n += guestCart[k]; return n; }
 function guestTotal() {
   var t = 0;
@@ -40,8 +41,35 @@ function guestLines() {
   return out;
 }
 
-/* ---------- الواجهة العامة ---------- */
+/* ---------- الواجهة العامة (v41: بوابة الزبون) ---------- */
 var guestQ = '';
+var guestSort = 'def';
+var CART_KEY = 'dukkani.guest.cart.v1', CUST_KEY = 'dukkani.guest.cust.v1';
+function lsGet(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+function saveCart() { lsSet(CART_KEY, guestCart); }
+function loadCart() {
+  var c = lsGet(CART_KEY) || {}, out = {};
+  for (var k in c) { var n = Math.floor(Number(c[k])); if (n > 0 && productById(k)) out[k] = n; }
+  return out;
+}
+function custInfo() { var c = lsGet(CUST_KEY) || {}; return { name: c.name || '', phone: c.phone || '', note: c.note || '' }; }
+function maxQty(p) {
+  if (isService(p)) return 99;
+  var q = Number(p.qty);
+  return (isFinite(q) && q > 0) ? Math.floor(q) : 99;
+}
+function setQty(id, n) {
+  var p = productById(id); if (!p) return;
+  var m = maxQty(p);
+  if (n > m) { n = m; toast('المتوفر ' + num(m) + ' بس', 'err'); }
+  if (n <= 0) delete guestCart[id]; else guestCart[id] = n;
+  saveCart();
+}
+function waNumber() {
+  var a = document.getElementById('cbWa'), m = a && /wa\.me\/(\d+)/.exec(a.getAttribute('href') || '');
+  return m ? m[1] : '249123577469';
+}
 function userGridHTML() {
   var q = normAr(guestQ);
   var all = db.products.filter(function (p) { return p.available !== false; });
@@ -49,60 +77,71 @@ function userGridHTML() {
   if (!list.length) {
     return '<div class="card empty">' + icon('box') + (all.length ? 'ما في صنف بهذا الاسم.' : 'المحل لسه ما أضاف أصناف.') + '</div>';
   }
+  if (guestSort === 'low') list.sort(function (a, b) { return (Number(a.sell) || 0) - (Number(b.sell) || 0); });
+  else if (guestSort === 'high') list.sort(function (a, b) { return (Number(b.sell) || 0) - (Number(a.sell) || 0); });
+  else if (guestSort === 'name') list.sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'ar'); });
   var have = list.filter(function (p) { return !isService(p) && stockState(p) !== 'out'; });
   var gone = list.filter(function (p) { return !isService(p) && stockState(p) === 'out'; });
   var svcs = list.filter(function (p) { return isService(p); });
-  function card(p) {
-    var s = stockState(p);
+  function card(p, svc) {
+    var s = svc ? 'svc' : stockState(p);
     var n = guestCart[p.id] || 0;
     var cls = 'cat-card' + (n ? ' on' : '') + (s === 'out' ? ' off' : '');
-    return '<button class="' + cls + '" data-act="g-add" data-id="' + p.id + '"' + (s === 'out' ? ' disabled' : '') + '>' +
-      '<span class="cc-thumb" style="background:' + avatarFor(p.name).color + ';color:#fff">' +
-      '<b>' + esc(avatarFor(p.name).ch) + '</b></span>' +
-      (n ? '<span class="cc-qty">' + num(n) + '</span>' : '') +
+    var av = avatarFor(p.name);
+    return '<div class="' + cls + '">' +
+      '<button class="cc-main" data-act="g-add" data-id="' + p.id + '"' + (s === 'out' ? ' disabled' : '') + ' aria-label="أضف ' + esc(p.name) + '">' +
+      '<span class="cc-thumb" style="background:' + av.color + ';color:#fff"><b>' + esc(av.ch) + '</b></span>' +
       '<span class="cc-name">' + esc(p.name) + '</span>' +
       '<span class="cc-price">' + num(p.sell) + '<small>' + CURRENCY + '</small></span>' +
+      '<span class="cc-unit">' + (p.unit ? 'لكل ' + esc(p.unit) : '&nbsp;') + '</span>' +
       '<span class="cc-state ' + (s === 'out' ? 'out' : (s === 'low' ? 'low' : 'ok')) + '">' +
-      (s === 'out' ? 'خلصان' : (s === 'low' ? 'آخر كمية' : 'متوفر')) + '</span></button>';
+      (s === 'out' ? 'خلصان' : (s === 'low' ? 'آخر كمية' : (svc ? 'خدمة' : 'متوفر'))) + '</span></button>' +
+      (n ? '<div class="cc-step"><button data-act="g-plus" data-id="' + p.id + '" aria-label="زيادة">+</button>' +
+        '<b>' + num(n) + '</b><button data-act="g-minus" data-id="' + p.id + '" aria-label="نقص">−</button></div>' : '') +
+      '</div>';
   }
   var h = '';
   if (have.length) {
     h += '<div class="h-sec"><span>' + (q ? 'نتيجة البحث' : 'الأصناف المتوفرة') + '</span><span class="h-count">' + num(have.length) + ' صنف</span></div>';
-    h += '<div class="cat-grid">' + have.map(card).join('') + '</div>';
+    h += '<div class="cat-grid">' + have.map(function (p) { return card(p, false); }).join('') + '</div>';
   }
   if (svcs.length) {
     h += '<div class="h-sec"><span>خدمات</span><span class="h-count">' + num(svcs.length) + '</span></div>';
-    h += '<div class="cat-grid">' + svcs.map(function (p) {
-      var n = guestCart[p.id] || 0;
-      return '<button class="cat-card' + (n ? ' on' : '') + '" data-act="g-add" data-id="' + p.id + '">' +
-        '<span class="cc-thumb" style="background:' + avatarFor(p.name).color + ';color:#fff"><b>' + esc(avatarFor(p.name).ch) + '</b></span>' +
-        (n ? '<span class="cc-qty">' + num(n) + '</span>' : '') +
-        '<span class="cc-name">' + esc(p.name) + '</span>' +
-        '<span class="cc-price">' + num(p.sell) + '<small>' + CURRENCY + '</small></span>' +
-        '<span class="cc-state ok">خدمة</span></button>';
-    }).join('') + '</div>';
+    h += '<div class="cat-grid">' + svcs.map(function (p) { return card(p, true); }).join('') + '</div>';
   }
   if (gone.length) {
     h += '<div class="h-sec"><span>خلصان</span><span class="h-count">' + num(gone.length) + '</span></div>';
-    h += '<div class="cat-grid">' + gone.map(card).join('') + '</div>';
+    h += '<div class="cat-grid">' + gone.map(function (p) { return card(p, false); }).join('') + '</div>';
   }
   return h;
 }
 function userBarHTML() {
   var n = guestCount();
   if (!n) return '';
-  return '<div class="guest-bar"><span class="gb-info"><b>' + num(n) + '</b> صنف · ' + money0(guestTotal()) + '</span>' +
-    '<button class="btn btn-primary" data-act="g-send">' + icon('check') + 'أرسل الطلب</button></div>';
+  return '<div class="guest-bar"><button class="gb-info" data-act="g-cart"><span class="gb-n">' + num(n) + '</span> صنف · <b>' + money0(guestTotal()) + '</b><small>اضغط لمراجعة السلة</small></button>' +
+    '<button class="btn btn-primary" data-act="g-cart">' + icon('wa') + 'راجع وأرسل</button></div>';
+}
+function sortChipsHTML() {
+  var opts = [['def', 'الكل'], ['low', 'الأرخص'], ['high', 'الأغلى'], ['name', 'الاسم']];
+  return '<div class="sort-row" role="group" aria-label="ترتيب">' + opts.map(function (o) {
+    return '<button class="sort-chip' + (guestSort === o[0] ? ' on' : '') + '" data-act="g-sort" data-id="' + o[0] + '">' + o[1] + '</button>';
+  }).join('') + '</div>';
 }
 function renderUser() {
+  if (!cartLoaded) { cartLoaded = true; guestCart = loadCart(); }
   var main = document.getElementById('main');
+  var nreq = (db.requests || []).length;
   var h = '';
+  h += '<div class="net-bar" id="netbar"' + (navigator.onLine === false ? '' : ' hidden') + '>' + icon('offline') +
+    '<span>مفيش إنترنت — تقدر تتصفح وتجهز سلتك، وواتساب بيحتاج نت للإرسال</span></div>';
   h += '<div class="guest-top"><span class="gt-name">' + esc(db.shop.name || '') + '</span>' +
+    (nreq ? '<button class="admin-link my-link" data-act="g-mine">' + icon('clock') + 'طلباتي</button>' : '') +
     '<button class="admin-link" data-act="g-admin" aria-label="دخول الإدارة">' + icon('gear') + 'الأدمن</button></div>';
   h += welcomeHTML();
   h += '<div class="search">' + icon('search') +
     '<input id="q-guest" type="search" placeholder="دوّر على صنف" value="' + esc(guestQ) + '" autocomplete="off">' +
     (guestQ ? '<button class="clr" data-act="g-clear" aria-label="مسح">' + icon('x') + '</button>' : '') + '</div>';
+  h += sortChipsHTML();
   h += userGridHTML();
   h += userBarHTML();
   main.innerHTML = h;
@@ -121,21 +160,103 @@ function render() {
   renderAdmin();
 }
 
-/* ---------- إرسال الطلب ---------- */
+/* ---------- v41: السلة + إرسال الطلب بواتساب + طلباتي ---------- */
+function cartSheet() {
+  var lines = guestLines();
+  if (!lines.length) { closeSheet(); render(); return; }
+  var c = custInfo();
+  var h = sheetHead('سلتك');
+  h += '<div class="sheet-body"><div class="card list">';
+  lines.forEach(function (l) {
+    h += '<div class="list-row"><span class="grow"><span class="t">' + esc(l.name) + '</span>' +
+      '<span class="s">' + num(l.sell) + ' ' + CURRENCY + (l.unit ? ' / ' + esc(l.unit) : '') + ' · المجموع ' + money0(l.sell * l.qty) + '</span></span>' +
+      '<span class="cc-step inline"><button data-act="g-plus2" data-id="' + l.id + '" aria-label="زيادة">+</button><b>' + num(l.qty) + '</b>' +
+      '<button data-act="g-minus2" data-id="' + l.id + '" aria-label="نقص">−</button></span></div>';
+  });
+  h += '</div>';
+  h += '<div class="cart-total"><span>الإجمالي</span><b>' + money0(guestTotal()) + '</b></div>';
+  h += '<label class="fld"><span>اسمك</span><input id="c-name" type="text" autocomplete="name" value="' + esc(c.name) + '"></label>';
+  h += '<label class="fld"><span>رقم تلفونك</span><input id="c-phone" type="tel" inputmode="tel" dir="ltr" autocomplete="tel" value="' + esc(c.phone) + '"></label>';
+  h += '<label class="fld"><span>العنوان أو ملاحظة للمحل</span><input id="c-note" type="text" value="' + esc(c.note) + '" placeholder="مثلاً: التوصيل للحي كذا"></label>';
+  h += '<button class="btn btn-primary btn-block" data-act="g-send">' + icon('wa') + 'أرسل الطلب بواتساب</button>';
+  h += '<button class="btn btn-quiet btn-block" data-act="g-empty">تفريغ السلة</button></div>';
+  openSheet(h);
+}
+function waOrderText(lines, c) {
+  var t = 'طلب جديد من ' + (db.shop.name || '') + '\n';
+  if (c.name) t += 'الاسم: ' + c.name + '\n';
+  if (c.phone) t += 'التلفون: ' + c.phone + '\n';
+  t += '\n';
+  lines.forEach(function (l, i) {
+    t += (i + 1) + ') ' + l.name + ' × ' + num(l.qty) + (l.unit ? ' ' + l.unit : '') + ' = ' + money0(l.sell * l.qty) + '\n';
+  });
+  t += '\nالإجمالي: ' + money0(guestTotal());
+  if (c.note) t += '\nملاحظة: ' + c.note;
+  return t;
+}
+function readCust() {
+  var g = function (id) { var e = document.getElementById(id); return e ? String(e.value || '').trim() : null; };
+  var c = custInfo(), n = g('c-name'), p = g('c-phone'), o = g('c-note');
+  if (n !== null) c.name = n;
+  if (p !== null) c.phone = p;
+  if (o !== null) c.note = o;
+  lsSet(CUST_KEY, c);
+  return c;
+}
 function guestSubmit() {
   var lines = guestLines();
   if (!lines.length) { toast('اختار صنف واحد على الأقل', 'err'); return; }
+  var c = readCust();
+  if (navigator.onLine === false) { toast('مفيش نت — السلة محفوظة، ابعتها لما يرجع الإنترنت', 'err'); return; }
   var g = guestProfile();
+  var total = guestTotal();
+  var url = 'https://wa.me/' + waNumber() + '?text=' + encodeURIComponent(waOrderText(lines, c));
   db.requests = db.requests || [];
   db.requests.push({
-    id: uid('r'), ts: Date.now(), name: g.name, items: lines,
-    total: guestTotal(), status: 'new', reply: ''
+    id: uid('r'), ts: Date.now(), name: c.name || g.name, phone: c.phone, note: c.note, items: lines,
+    total: total, status: 'new', reply: ''
   });
-  audit('guest-order', 'طلب من ' + g.name + ' · ' + money0(guestTotal()));
+  audit('guest-order', 'طلب من ' + (c.name || g.name) + ' · ' + money0(total));
   saveDB();
-  guestCart = {};
+  guestCart = {}; saveCart();
+  closeSheet();
   render();
-  toast('طلبك وصل للمحل باسم ' + g.name, 'ok');
+  var a = document.createElement('a');
+  a.href = url; a.target = '_blank'; a.rel = 'noopener';
+  document.body.appendChild(a); a.click(); a.remove();
+  toast('فتحنا واتساب — اضغط «إرسال» عشان يوصل الطلب للمحل', 'ok');
+}
+var REQ_ST = { 'new': ['اتبعت للمحل', ''], accepted: ['المحل قبله', 'ok'], rejected: ['المحل اعتذر', 'low'] };
+function myOrdersSheet() {
+  var list = (db.requests || []).slice().sort(function (a, b) { return b.ts - a.ts; }).slice(0, 15);
+  var h = sheetHead('طلباتي');
+  h += '<div class="sheet-body"><div class="card list">';
+  if (!list.length) h += '<div class="list-row"><span class="grow"><span class="t">ما في طلبات بعد</span></span></div>';
+  list.forEach(function (r) {
+    var names = (r.items || []).map(function (i) { return i.name + ' ×' + num(i.qty); }).join('، ');
+    var st = REQ_ST[r.status] || REQ_ST['new'];
+    h += '<div class="list-row mine-row"><span class="grow"><span class="t">' + esc(names) + '</span>' +
+      '<span class="s">' + arDateShort(r.ts) + ' ' + arTime(r.ts) + ' · ' + money0(r.total) + '</span>' +
+      (r.reply ? '<span class="req-reply" style="padding:4px 0 0">رد المحل: ' + esc(r.reply) + '</span>' : '') + '</span>' +
+      '<span class="end"><span class="pill ' + st[1] + '">' + st[0] + '</span>' +
+      '<button class="mini ok" data-act="g-again" data-id="' + r.id + '">اطلب تاني</button></span></div>';
+  });
+  h += '</div></div>';
+  openSheet(h);
+}
+function reorder(id) {
+  var r = null;
+  (db.requests || []).forEach(function (x) { if (x.id === id) r = x; });
+  if (!r) return;
+  var added = 0, skipped = 0;
+  (r.items || []).forEach(function (i) {
+    var p = productById(i.id);
+    if (!p || p.available === false || (!isService(p) && stockState(p) === 'out')) { skipped++; return; }
+    setQty(i.id, Math.max(guestCart[i.id] || 0, i.qty)); added++;
+  });
+  closeSheet(); render();
+  toast(added ? (skipped ? 'رجّعنا ' + num(added) + ' وفي ' + num(skipped) + ' ما متوفر' : 'رجّعنا الطلب للسلة') : 'الأصناف دي ما متوفرة هسه', added ? 'ok' : 'err');
+  if (added) cartSheet();
 }
 
 /* ---------- قسم طلبات العملاء في لوحة الإدارة ---------- */
@@ -315,11 +436,18 @@ document.addEventListener('click', function (e) {
   var el = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
   if (!el) return;
   var act = el.dataset.act, id = el.dataset.id || '';
-  var mine = { 'g-add': 1, 'g-send': 1, 'g-clear': 1, 'g-admin': 1, 'pin-login': 1,
+  var mine = { 'g-add': 1, 'g-plus': 1, 'g-minus': 1, 'g-plus2': 1, 'g-minus2': 1, 'g-cart': 1, 'g-sort': 1, 'g-mine': 1, 'g-again': 1, 'g-empty': 1, 'g-send': 1, 'g-clear': 1, 'g-admin': 1, 'pin-login': 1,
     'req-ok': 1, 'req-no': 1, 'req-all': 1, 'mode-user': 1, 'mode-admin': 1 };
   if (!mine[act]) return;
   e.preventDefault(); e.stopPropagation();
-  if (act === 'g-add') { guestCart[id] = (guestCart[id] || 0) + 1; render(); }
+  if (act === 'g-add' || act === 'g-plus') { setQty(id, (guestCart[id] || 0) + 1); render(); }
+  else if (act === 'g-minus') { setQty(id, (guestCart[id] || 0) - 1); render(); }
+  else if (act === 'g-plus2' || act === 'g-minus2') { readCust(); setQty(id, (guestCart[id] || 0) + (act === 'g-plus2' ? 1 : -1)); render(); cartSheet(); }
+  else if (act === 'g-cart') cartSheet();
+  else if (act === 'g-sort') { guestSort = id; render(); }
+  else if (act === 'g-mine') myOrdersSheet();
+  else if (act === 'g-again') reorder(id);
+  else if (act === 'g-empty') { guestCart = {}; saveCart(); closeSheet(); render(); toast('السلة اتفرغت', 'ok'); }
   else if (act === 'g-send') guestSubmit();
   else if (act === 'g-clear') { guestQ = ''; render(); }
   else if (act === 'g-admin') adminGate();
@@ -332,6 +460,7 @@ document.addEventListener('click', function (e) {
 }, true);
 
 document.addEventListener('input', function (e) {
+  if (e.target && /^c-(name|phone|note)$/.test(e.target.id || '')) readCust();
   if (e.target && e.target.id === 'q-guest') {
     guestQ = e.target.value;
     clearTimeout(window.__gqT);
@@ -771,3 +900,7 @@ document.addEventListener('click', function (e) {
     }
   };
 })();
+
+/* v41: حالة الاتصال */
+window.addEventListener('online', function () { var e = document.getElementById('netbar'); if (e) e.hidden = true; });
+window.addEventListener('offline', function () { var e = document.getElementById('netbar'); if (e) e.hidden = false; });
