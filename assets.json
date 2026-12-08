@@ -1,5 +1,5 @@
 {
- "assets": "ddad61f6bb70f480095eb63b261fcc428e7860d4f19ce549880687a0c8d09475",
+ "assets": "c922cfdf820c9b98b19a7e7f02e1fbd6223e99c47f0af8a80033e519c52dfc7a",
  "files": {
   "README.md": {
    "sha256": "3eaa30ce70c5105a8665effc180df92c093832ebdc612dd989abaef74098ee21",
@@ -10,8 +10,8 @@
    "size": 69468
   },
   "app2.js": {
-   "sha256": "01e55e1b6ba73ab417435b7e65e950d9954f68208a14fd0f046e1a50936e49af",
-   "size": 67507
+   "sha256": "77edbe5110cc8f7b563a9dd85e50d2f80af239d8d8fb72b1af629ad42209f26f",
+   "size": 67972
   },
   "app3.js": {
    "sha256": "2a830062e9b9c152375c00e85fecba27dde1f664e08f09f7dedce4e5a6f7cfa7",
@@ -24,6 +24,10 @@
   "barcode.js": {
    "sha256": "52e032534c3f98976ad95cb8c20baf80ed0cc83d42590602a8cf1db16e2e22ed",
    "size": 60817
+  },
+  "ext.js": {
+   "sha256": "359ae00cd828920153a46198e60d9d7da1f5fa2fdde1a6bc8d4a0bae53cee337",
+   "size": 32850
   },
   "fonts.css": {
    "sha256": "4feb0ac550205c92b1f3d14df652fdec9849fdfe884db52f66fc3886cee286de",
@@ -50,8 +54,8 @@
    "size": 540
   },
   "index.html": {
-   "sha256": "38986f54a83a7f1cf4040822b7a9f5a68c4fa8d1b77449ae6b762eb5c33cd560",
-   "size": 11464
+   "sha256": "b1b8a2ad858e69a59b48e81c910e7bc79495d13f8793c42199d507a3ad38a2e1",
+   "size": 11499
   },
   "manifest.webmanifest": {
    "sha256": "1b72328dc64b898d9e5a46c79c5510b896805528af0dea08cfeb82d923feeb83",
@@ -66,16 +70,16 @@
    "size": 395062
   },
   "styles.css": {
-   "sha256": "87a04880cbfe650845ff6506e9625c43785a91354d5d1ec9d2fb706565ca415a",
-   "size": 78488
+   "sha256": "ff2bcd110fcc6d197a401a5f4da61dd5fd86e5a2e76c450a4bb67b2cad77731b",
+   "size": 82024
   },
   "sw.js": {
-   "sha256": "764dccdefd222aa95a624670580f5e46dfce796921d21cc65668df0e492e18f6",
-   "size": 2781
+   "sha256": "e694b066c321faa06012634712246fa84f846568fc3deb00464d41c3b1a366d1",
+   "size": 2799
   },
   "sync.js": {
-   "sha256": "0bdd484d47078059fa937c64e556e69e2756ccd9c764a83977017e0afac42c29",
-   "size": 21189
+   "sha256": "df64b45f5bea9e4de4e604cfc0a837522d591a33e7f2b3c461e3f3e798dc5d3e",
+   "size": 21201
   }
  }
 }
