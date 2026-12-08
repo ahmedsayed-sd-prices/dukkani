@@ -254,19 +254,6 @@ function pinVerify(pin) {
 /* v40: كلمة سر واحدة، مقفولة. من غيرها لوحة الإدارة ما بتفتحش أبداً. */
 var adminUnlocked = false;
 function adminGate() {
-  var pin = db.settings && db.settings.adminPin;
-  if (!pin) {
-    /* v40: أول مرة على الجهاز ده — صاحب المحل بيحدد كلمة السر بنفسه */
-    var h0 = sheetHead('أول مرة على الجهاز ده');
-    h0 += '<div class="sheet-body">';
-    h0 += '<p class="muted" style="text-align:center;line-height:1.9">حدد كلمة سر المحل. هتتحفظ مشفّرة على الجهاز ده، وهتطلبها كل مرة تفتح لوحة الإدارة.</p>';
-    h0 += '<label class="fld"><span>كلمة السر</span><input id="pin1" type="password" inputmode="numeric" autocomplete="new-password"></label>';
-    h0 += '<label class="fld"><span>تأكيد كلمة السر</span><input id="pin2" type="password" inputmode="numeric" autocomplete="new-password"></label>';
-    h0 += '<button class="btn btn-primary btn-block" data-act="pin-setup">حفظ وفتح الإدارة</button>';
-    h0 += '<button class="btn btn-quiet btn-block" data-act="close-sheet">إلغاء</button></div>';
-    openSheet(h0);
-    return;
-  }
   var h = sheetHead('دخول الإدارة');
   h += '<div class="sheet-body">';
   h += '<label class="fld"><span>كلمة السر</span><input id="pin1" type="password" inputmode="numeric" autocomplete="current-password"></label>';
@@ -276,26 +263,21 @@ function adminGate() {
 }
 function pinLogin() {
   var a = (document.getElementById('pin1') || {}).value || '';
-  if (!pinVerify(a)) { toast('كلمة السر غلط', 'err'); return; }
+  var has = String((db.settings && db.settings.adminPin) || '');
+  if (!has) {
+    /* أول مرة على الجهاز ده: أول كلمة تتكتب هي اللي بتتحفظ وتفتح */
+    if (String(a).length < 4) { toast('كلمة السر 4 أرقام على الأقل', 'err'); return; }
+    pinSet(a);
+  } else if (!pinVerify(a)) {
+    toast('كلمة السر غلط', 'err');
+    return;
+  }
   adminUnlocked = true;
   db.settings.uiMode = 'admin';
   saveDB();
   closeSheet();
   render();
   toast('أهلاً — لوحة الإدارة', 'ok');
-}
-function pinSetup() {
-  var a = (document.getElementById('pin1') || {}).value || '';
-  var b = (document.getElementById('pin2') || {}).value || '';
-  if (String(a).length < 4) { toast('كلمة السر 4 أرقام على الأقل', 'err'); return; }
-  if (a !== b) { toast('التأكيد ما طابق — اكتب نفس الكلمة تاني', 'err'); return; }
-  pinSet(a);
-  adminUnlocked = true;
-  db.settings.uiMode = 'admin';
-  saveDB();
-  closeSheet();
-  render();
-  toast('اتحفظت — إنت في لوحة الإدارة', 'ok');
 }
 function pinChangeSheet() {
   if (!adminUnlocked) { adminGate(); return; }
@@ -333,7 +315,7 @@ document.addEventListener('click', function (e) {
   var el = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
   if (!el) return;
   var act = el.dataset.act, id = el.dataset.id || '';
-  var mine = { 'g-add': 1, 'g-send': 1, 'g-clear': 1, 'g-admin': 1, 'pin-setup': 1, 'pin-login': 1,
+  var mine = { 'g-add': 1, 'g-send': 1, 'g-clear': 1, 'g-admin': 1, 'pin-login': 1,
     'req-ok': 1, 'req-no': 1, 'req-all': 1, 'mode-user': 1, 'mode-admin': 1 };
   if (!mine[act]) return;
   e.preventDefault(); e.stopPropagation();
@@ -508,7 +490,7 @@ document.addEventListener('click', function (e) {
   var el = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
   if (!el) return;
   var act = el.dataset.act, id = el.dataset.id || '';
-  var mine = { 'g-chip': 1, 'use-sug': 1, 'pref-mode': 1, 'pref-font': 1, 'req-reply': 1, 'req-reply-save': 1, 'pin-setup': 1, 'pin-change-sheet': 1, 'pin-change': 1,
+  var mine = { 'g-chip': 1, 'use-sug': 1, 'pref-mode': 1, 'pref-font': 1, 'req-reply': 1, 'req-reply-save': 1, 'pin-change-sheet': 1, 'pin-change': 1,
     'bulk-price': 1, 'bulk-apply': 1, 'names-import': 1, 'names-apply': 1, 'req-invoice': 1 };
   if (!mine[act]) return;
   e.preventDefault(); e.stopPropagation();
@@ -523,7 +505,6 @@ document.addEventListener('click', function (e) {
     if (b) b.value = el.dataset.buy || '';
     if (s2) s2.value = el.dataset.sell || '';
   } else if (act === 'pref-mode') togglePrefMode();
-  else if (act === 'pin-setup') pinSetup();
   else if (act === 'pin-change-sheet') pinChangeSheet();
   else if (act === 'pin-change') pinChange();
   else if (act === 'pref-font') cycleFontScale();
