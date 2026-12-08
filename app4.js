@@ -116,7 +116,7 @@ function userBarHTML() {
   var n = guestCount();
   if (!n) return '';
   return '<div class="guest-bar"><span class="gb-info"><b>' + num(n) + '</b> صنف · ' + money0(guestTotal()) + '</span>' +
-    '<button class="btn btn-primary" data-act="g-review">' + icon('check') + 'متابعة الطلب</button></div>';
+    '<button class="btn btn-primary" data-act="g-review">' + icon('check') + 'متابعة الطلب · ' + num(n) + '</button></div>';
 }
 function renderUser() {
   var main = document.getElementById('main');
@@ -127,6 +127,10 @@ function renderUser() {
   h += '<p class="wa-note"><i class="wa-ico">' + icon('wa') + '</i>الطلب بيوصل للمحل على واتساب</p>';
   var __lu = (db.settings && db.settings.pricesUpdatedAt) || 0;
   if (__lu) h += '<p class="price-upd">آخر تحديث للأسعار: ' + arDateShort(__lu) + '</p>';
+  var __pend = (db.requests || []).filter(function (r) { return r.status === 'new' && (Date.now() - r.ts) < 86400000; }).slice(-1)[0];
+  if (__pend) {
+    h += '<div class="pend-strip">' + icon('clock') + 'طلبك اللي بعتّه ' + arTime(__pend.ts) + ' عند المحل — قيد المراجعة</div>';
+  }
   var __lg = (db.settings && db.settings.lastGuestOrder) || null;
   if (__lg && __lg.items && __lg.items.length && !guestCount()) {
     h += '<button class="again-strip" data-act="g-again">' + icon('clock') +
@@ -155,7 +159,7 @@ function guestSubmit() {
   var g = guestProfile();
   var req = {
     id: uid('r'), ts: Date.now(), name: g.name, items: lines,
-    total: guestTotal(), status: 'new', reply: ''
+    total: guestTotal(), status: 'new', reply: '', note: (guestNote || '').trim()
   };
   db.requests = db.requests || [];
   db.requests.push(req);
@@ -167,10 +171,12 @@ function guestSubmit() {
   saveDB();
   deliverOrderWA(req);
   guestCart = {};
+  guestNote = '';
   render();
   orderSentSheet(req);
 }
 
+var guestNote = '';
 function guestCartSheet() {
   var lines = guestLines();
   var h = sheetHead('طلبك');
@@ -189,11 +195,14 @@ function guestCartSheet() {
     });
     h += '</div>';
     h += '<div class="calc-line"><span>الإجمالي</span><b>' + money0(guestTotal()) + '</b></div>';
+    h += '<div class="field"><label for="i-gnote">ملاحظة للمحل (اختياري)</label>' +
+      '<textarea id="i-gnote" rows="2" placeholder="مثال: التوصيل بعد العصر">' + esc(guestNote) + '</textarea></div>';
     var __pu = (db.settings && db.settings.pricesUpdatedAt) || 0;
     h += '<p class="muted" style="font-size:12.5px;text-align:center;line-height:1.7">' +
       'بالضغط على «أرسل» بيتبعت طلبك للمحل على واتساب (صورة + نص).' +
       (__pu ? '<br>الأسعار محدّثة ' + arDateShort(__pu) : '') + '</p>';
     h += '<button class="btn btn-primary btn-block" data-act="g-send">' + icon('wa') + 'أرسل الطلب على واتساب</button>';
+    h += '<a class="btn btn-quiet btn-block" href="tel:' + esc((db.shop && db.shop.phone) || '') + '">' + icon('phone') + 'اتصل بالمحل</a>';
     h += '<button class="btn btn-quiet btn-block" data-act="g-empty">تفريغ السلة</button>';
   }
   h += '</div>';
@@ -214,6 +223,7 @@ function orderSentSheet(req) {
   h += '</div>';
   h += '<div class="calc-line"><span>الإجمالي</span><b>' + money0(req.total) + '</b></div>';
   h += '<button class="btn btn-primary btn-block" data-act="g-resend" data-id="' + req.id + '">' + icon('wa') + 'إرسال تاني على واتساب</button>';
+  h += '<button class="btn btn-quiet btn-block" data-act="g-save-img" data-id="' + req.id + '">' + icon('download') + 'احتفظ بصورة الطلب</button>';
   h += '<button class="btn btn-block" data-act="close-sheet">طلب جديد</button>';
   h += '</div>';
   openSheet(h);
@@ -303,7 +313,7 @@ document.addEventListener('click', function (e) {
   var act = el.dataset.act, id = el.dataset.id || '';
   var mine = { 'g-add': 1, 'g-send': 1, 'g-clear': 1, 'g-admin': 1, 'pin-setup': 1, 'pin-login': 1,
     'req-ok': 1, 'req-no': 1, 'req-all': 1, 'mode-user': 1, 'mode-admin': 1,
-    'g-jump': 1, 'g-resend': 1, 'req-copy': 1, 'req-filter': 1, 'req-copy-all': 1, 'g-sub': 1, 'g-review': 1, 'g-empty': 1, 'g-ask': 1, 'g-again': 1, 'g-top': 1, 'g-share-list': 1, 'g-ask-q': 1 };
+    'g-jump': 1, 'g-resend': 1, 'req-copy': 1, 'req-filter': 1, 'req-copy-all': 1, 'g-sub': 1, 'g-review': 1, 'g-empty': 1, 'g-ask': 1, 'g-again': 1, 'g-top': 1, 'g-share-list': 1, 'g-ask-q': 1, 'g-save-img': 1 };
   if (!mine[act]) return;
   e.preventDefault(); e.stopPropagation();
   if (act === 'g-add') {
@@ -343,6 +353,10 @@ document.addEventListener('click', function (e) {
     window.open('https://wa.me/' + waNumber() + '?text=' + encodeURIComponent(qq), '_blank');
   }
   else if (act === 'g-share-list') { sharePriceList(); }
+  else if (act === 'g-save-img') {
+    var sq = (db.requests || []).filter(function (r) { return r.id === id; })[0];
+    if (sq) orderBlob(sq).then(function (b) { if (b) { saveBlobAs(b, 'order-' + sq.id + '.png'); toast('حفظنا صورة الطلب', 'ok'); } });
+  }
   else if (act === 'g-empty') { guestCart = {}; closeSheet(); render(); toast('فرّغنا السلة', 'ok'); }
   else if (act === 'g-send') guestSubmit();
   else if (act === 'g-clear') { guestQ = ''; render(); }
@@ -379,6 +393,7 @@ document.addEventListener('click', function (e) {
 }, true);
 
 document.addEventListener('input', function (e) {
+  if (e.target && e.target.id === 'i-gnote') { guestNote = e.target.value; return; }
   if (e.target && e.target.id === 'q-guest') {
     guestQ = e.target.value;
     clearTimeout(window.__gqT);
@@ -410,7 +425,8 @@ function requestsSheet() {
   list.forEach(function (r) {
     var names = r.items.map(function (i) { return i.name + ' ×' + num(i.qty); }).join('، ');
     h += '<div class="list-row"><span class="grow"><span class="t">' + esc(r.name) + '</span>' +
-      '<span class="s">' + esc(names) + ' · ' + arDateShort(r.ts) + ' ' + arTime(r.ts) + '</span></span>' +
+      '<span class="s">' + esc(names) + ' · ' + arDateShort(r.ts) + ' ' + arTime(r.ts) +
+      (r.note ? '<br><b class="r-note">ملاحظة: ' + esc(r.note) + '</b>' : '') + '</span></span>' +
       '<span class="end"><span class="amt">' + money0(r.total) + '</span>' +
       '<span class="pill ' + (r.status === 'accepted' ? 'ok' : (r.status === 'rejected' ? 'low' : '')) + '">' +
       (r.status === 'new' ? 'جديد' : (r.status === 'accepted' ? 'مقبول' : (r.status === 'delivered' ? 'مُسلَّم' : 'مرفوض'))) + '</span>' +
@@ -678,6 +694,7 @@ function requestToInvoice(id) {
   audit('request-invoice', 'فاتورة ' + sale.no + ' من طلب ' + r.name);
   saveDB(); clearCaches(); render();
   toast('اتعملت فاتورة رقم ' + sale.no + ' من طلب ' + r.name, 'ok');
+  receiptSheet(sale.id);
 }
 
 /* ---------- v40: فاتورة واتساب كصورة (canvas → PNG → Web Share) ---------- */
@@ -928,6 +945,7 @@ function orderText(req) {
   });
   t += '———————————\n';
   t += 'الإجمالي: ' + num(Math.round(req.total)) + ' ' + CURRENCY + '\n';
+  if (req.note) t += 'ملاحظة: ' + req.note + '\n';
   t += isoLtr(arDateShort(req.ts) + ' · ' + arTime(req.ts));
   return t;
 }
@@ -978,6 +996,11 @@ function orderCanvas(req) {
   x.textAlign = 'left'; x.fillText(num(Math.round(req.total)) + ' ' + CURRENCY, pad, y);
   x.textAlign = 'right';
   y += 52;
+  if (req.note) {
+    x.fillStyle = '#5B6472'; x.font = '600 18px ' + F;
+    x.fillText('ملاحظة: ' + String(req.note).slice(0, 60), W - pad, y);
+    y += 30;
+  }
   x.fillStyle = '#8A93A3'; x.font = '600 17px ' + F;
   x.fillText('الطلب وصل من تطبيق ' + ((db.shop && db.shop.name) || ''), W - pad, y);
   return c;
