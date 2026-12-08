@@ -1,0 +1,459 @@
+/* app5.js — قناة الطلبات المباشرة (MQTT عبر WebSocket) + هوية المحل + ربط جهاز المحل
+   يُحمّل بعد app4.js. كل الرسائل مشفّرة AES-GCM بمفتاح مشتق من shopKey. */
+
+/* ================= هوية المحل ================= */
+var SHOP_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function shopRandomCode(n) {
+  var out = '', i;
+  try {
+    var b = new Uint8Array(n); crypto.getRandomValues(b);
+    for (i = 0; i < n; i++) out += SHOP_ALPHABET.charAt(b[i] % SHOP_ALPHABET.length);
+  } catch (e) {
+    for (i = 0; i < n; i++) out += SHOP_ALPHABET.charAt(Math.floor(Math.random() * SHOP_ALPHABET.length));
+  }
+  return out;
+}
+function shopIdFromCode(code) { return 'dk' + sha256Hex('dukkani-id|' + String(code)).slice(0, 30); }
+function shopKeyFromCode(code) { return sha256Hex('dukkani-key|' + String(code)); }
+function shopIdentity() {
+  var s = db.settings || {};
+  if (!s.shopCode) return null;
+  if (!s.shopId || !s.shopKey) {
+    s.shopId = shopIdFromCode(s.shopCode);
+    s.shopKey = shopKeyFromCode(s.shopCode);
+    saveDB();
+  }
+  return { code: s.shopCode, id: s.shopId, key: s.shopKey };
+}
+function shopIsDevice() { return !!(db.settings && db.settings.shopDevice); }
+function shopIsCustomerDevice() { return !!(db.settings && db.settings.customerShop && !db.settings.shopDevice); }
+function deviceRegister() {
+  if (db.settings.shopCode) {
+    db.settings.shopDevice = db.settings.shopDevice || { at: Date.now(), token: shopRandomCode(16) };
+    saveDB();
+    mqStartShopChannel();
+    return;
+  }
+  db.settings.shopCode = shopRandomCode(12);
+  db.settings.shopId = shopIdFromCode(db.settings.shopCode);
+  db.settings.shopKey = shopKeyFromCode(db.settings.shopCode);
+  db.settings.shopDevice = { at: Date.now(), token: shopRandomCode(16) };
+  saveDB();
+  mqStartShopChannel();
+}
+function deviceRecover(code) {
+  var c = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (c.length !== 12) { toast('كود الاستعادة 12 حرف', 'err'); return; }
+  db.settings.shopCode = c;
+  db.settings.shopId = shopIdFromCode(c);
+  db.settings.shopKey = shopKeyFromCode(c);
+  db.settings.shopDevice = { at: Date.now(), token: shopRandomCode(16) };
+  delete db.settings.customerShop;
+  saveDB();
+  mqStartShopChannel();
+  adminUnlocked = false;
+  render();
+  toast('الجهاز ده بقى جهاز المحل — اكتب كلمة السر', 'ok');
+}
+function catalogLink() {
+  var id = shopIdentity();
+  if (!id) return '';
+  var base = location.origin + location.pathname;
+  return base + '?s=' + encodeURIComponent(id.id) + '&k=' + encodeURIComponent(id.key);
+}
+/* الزبون: يستقبل هوية المحل من الرابط */
+function adoptShopFromUrl() {
+  try {
+    var q = new URLSearchParams(location.search || '');
+    var s = q.get('s'), k = q.get('k');
+    if (!s || !k) return;
+    if (db.settings.shopDevice) return; /* جهاز المحل ما بيتبدّلش */
+    var cur = db.settings.customerShop;
+    if (cur && cur.id === s && cur.key === k) return;
+    db.settings.customerShop = { id: s, key: k, at: Date.now() };
+    saveDB();
+  } catch (e) {}
+}
+function customerShop() { return (db.settings && db.settings.customerShop) || null; }
+
+/* ================= تشفير AES-GCM ================= */
+function mqBytesToB64(u8) { var s = '', i; for (i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); return btoa(s); }
+function mqB64ToBytes(b64) { var s = atob(b64), u = new Uint8Array(s.length), i; for (i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+function mqCryptoOK() { return !!(window.crypto && window.crypto.subtle && window.TextEncoder); }
+function mqKey(shopKey) {
+  var enc = new TextEncoder();
+  return crypto.subtle.importKey('raw', enc.encode(String(shopKey)), 'PBKDF2', false, ['deriveKey']).then(function (base) {
+    return crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt: enc.encode('dukkani-mqtt-v1'), iterations: 1000, hash: 'SHA-256' },
+      base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  });
+}
+function mqEncrypt(shopKey, obj) {
+  if (!mqCryptoOK()) return Promise.reject(new Error('nocrypto'));
+  return mqKey(shopKey).then(function (k) {
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, k, new TextEncoder().encode(JSON.stringify(obj)))
+      .then(function (ct) { return 'DK2.' + mqBytesToB64(iv) + '.' + mqBytesToB64(new Uint8Array(ct)); });
+  });
+}
+function mqDecrypt(shopKey, s) {
+  if (!mqCryptoOK()) return Promise.resolve(null);
+  var m = String(s || '').trim().match(/^DK2\.([A-Za-z0-9+/=]+)\.([A-Za-z0-9+/=]+)$/);
+  if (!m) return Promise.resolve(null);
+  return mqKey(shopKey).then(function (k) {
+    return crypto.subtle.decrypt({ name: 'AES-GCM', iv: mqB64ToBytes(m[1]) }, k, mqB64ToBytes(m[2]));
+  }).then(function (pt) { return JSON.parse(new TextDecoder().decode(pt)); }).catch(function () { return null; });
+}
+
+/* ================= عميل MQTT صغير ================= */
+var MQ_BROKER = 'wss://broker.hivemq.com:8884/mqtt';
+var MQ_FALLBACK = 'wss://broker.emqx.io:8084/mqtt';
+var mq = { ws: null, ready: false, cid: '', subs: {}, pid: 1, tries: 0, ping: 0, retry: 0, lastErr: '', url: MQ_BROKER, pending: {} };
+
+function mqVarint(n) { var o = [], d; do { d = n % 128; n = Math.floor(n / 128); if (n > 0) d |= 128; o.push(d); } while (n > 0); return o; }
+function mqUtf8(s) { var b = new TextEncoder().encode(String(s)), o = [b.length >> 8, b.length & 255], i; for (i = 0; i < b.length; i++) o.push(b[i]); return o; }
+function mqPacket(type, flags, parts) {
+  var body = [], i, j;
+  for (i = 0; i < parts.length; i++) for (j = 0; j < parts[i].length; j++) body.push(parts[i][j]);
+  return new Uint8Array([(type << 4) | flags].concat(mqVarint(body.length), body));
+}
+function mqConnectPacket(cid) { return mqPacket(1, 0, [mqUtf8('MQTT'), [4], [2, 0, 60], mqUtf8(cid)]); }
+function mqSubPacket(pid, topic) { return mqPacket(8, 2, [[pid >> 8, pid & 255], mqUtf8(topic), [0]]); }
+function mqPubPacket(topic, payload, retain, qos, pid) {
+  var bytes = new TextEncoder().encode(String(payload)), arr = [], i;
+  for (i = 0; i < bytes.length; i++) arr.push(bytes[i]);
+  var parts = [mqUtf8(topic)];
+  if (qos) parts.push([(pid >> 8) & 255, pid & 255]);
+  parts.push(arr);
+  return mqPacket(3, ((qos || 0) << 1) | (retain ? 1 : 0), parts);
+}
+function mqReadStr(u8, off) {
+  var l = (u8[off] << 8) | u8[off + 1], s = '', i;
+  for (i = 0; i < l; i++) s += String.fromCharCode(u8[off + 2 + i]);
+  try { s = decodeURIComponent(escape(s)); } catch (e) {}
+  return { s: s, next: off + 2 + l };
+}
+function mqState() {
+  if (!mqCryptoOK()) return 'nocrypto';
+  if (mq.ready) return 'on';
+  if (mq.ws) return 'connecting';
+  return 'off';
+}
+function mqStateText() {
+  var st = mqState();
+  return st === 'on' ? 'متصل' : (st === 'connecting' ? 'بيحاول يتصل' : (st === 'nocrypto' ? 'المتصفح ما بيدعمش التشفير' : 'مقفول'));
+}
+function mqConnect() {
+  if (!mqCryptoOK()) return;
+  if (mq.ws) return;
+  var url = MQ_BROKER;
+  mq.cid = 'dk' + shopRandomCode(14);
+  try { mq.ws = new WebSocket(url, 'mqtt'); }
+  catch (e) { mq.ws = null; mqScheduleReconnect(); return; }
+  mq.ws.binaryType = 'arraybuffer';
+  mq.ws.onopen = function () { try { mq.ws.send(mqConnectPacket(mq.cid)); } catch (e) {} };
+  mq.ws.onmessage = function (ev) {
+    var u8 = new Uint8Array(ev.data), i = 0;
+    while (i < u8.length) {
+      var type = u8[i] >> 4, flags = u8[i] & 15; i++;
+      var mult = 1, len = 0, b;
+      do { b = u8[i++]; len += (b & 127) * mult; mult *= 128; } while (b & 128);
+      var body = u8.slice(i, i + len); i += len;
+      if (type === 2) { mqOnConnack(); }
+      else if (type === 3) { mqOnPublish(flags, body); }
+      else if (type === 4) { mqOnPuback(body); }
+    }
+  };
+  mq.ws.onclose = function () { mq.ws = null; mq.ready = false; mqStopPing(); mqScheduleReconnect(); };
+  mq.ws.onerror = function () { mq.lastErr = 'net'; };
+}
+function mqOnConnack() {
+  mq.ready = true; mq.tries = 0;
+  mq.pending = {};
+  (db.outbox || []).forEach(function (e) { delete e.pid; });
+  mqStartPing();
+  Object.keys(mq.subs).forEach(function (t) { mqSendSub(t); });
+  mqFlushOutbox();
+  mqRefreshUI();
+}
+function mqSendSub(topic) {
+  if (!mq.ws || !mq.ready) return;
+  mq.pid = (mq.pid + 1) % 65535;
+  try { mq.ws.send(mqSubPacket(mq.pid, topic)); } catch (e) {}
+}
+function mqOnPublish(flags, body) {
+  var t = mqReadStr(body, 0), payload = '';
+  var raw = body.slice(t.next), i;
+  for (i = 0; i < raw.length; i++) payload += String.fromCharCode(raw[i]);
+  try { payload = decodeURIComponent(escape(payload)); } catch (e) {}
+  var cb = mq.subs[t.s];
+  if (!cb) {
+    Object.keys(mq.subs).forEach(function (pat) {
+      if (cb) return;
+      var a = pat.split('/'), b = t.s.split('/');
+      if (a.length !== b.length) return;
+      var okAll = true;
+      for (var i = 0; i < a.length; i++) { if (a[i] !== '+' && a[i] !== b[i]) { okAll = false; break; } }
+      if (okAll) cb = mq.subs[pat];
+    });
+  }
+  if (cb) { try { cb(payload, (flags & 1) === 1); } catch (e) {} }
+}
+function mqSubscribe(topic, cb) {
+  mq.subs[topic] = cb;
+  if (mq.ready) mqSendSub(topic);
+  else mqConnect();
+}
+function mqStartPing() {
+  mqStopPing();
+  mq.ping = setInterval(function () {
+    if (mq.ws && mq.ready) { try { mq.ws.send(new Uint8Array([0xC0, 0])); } catch (e) {} }
+  }, 25000);
+}
+function mqStopPing() { if (mq.ping) { clearInterval(mq.ping); mq.ping = 0; } }
+function mqScheduleReconnect() {
+  if (mq.retry) return;
+  mq.tries++;
+  var wait = Math.min(30000, 2000 * mq.tries);
+  mq.retry = setTimeout(function () { mq.retry = 0; mqConnect(); }, wait);
+}
+function mqPublish(topic, payload, retain) {
+  if (mq.ready && mq.ws) {
+    try { mq.ws.send(mqPubPacket(topic, payload, !!retain)); return true; } catch (e) {}
+  }
+  return false;
+}
+function mqRefreshUI() { try { render(); } catch (e) {} }
+
+/* ================= طابور الإرسال (أوفلاين) ================= */
+function outboxDrop(id) {
+  db.outbox = (db.outbox || []).filter(function (e) { return e.id !== id; });
+  saveDB();
+}
+function mqOnPuback(body) {
+  var pid = (body[0] << 8) | body[1];
+  var oid = mq.pending[pid];
+  if (!oid) return;
+  delete mq.pending[pid];
+  outboxDrop(oid);
+  try { mqRefreshUI(); } catch (e) {}
+}
+function mqPublishQ(topic, payload, retain, pid) {
+  if (!(mq.ready && mq.ws)) return false;
+  try { mq.ws.send(mqPubPacket(topic, payload, retain, 1, pid)); return true; } catch (e) { return false; }
+}
+function mqFlushOutbox() {
+  if (!mq.ready || !mq.ws) return;
+  (db.outbox || []).forEach(function (e) {
+    if (e.pid && mq.pending[e.pid] === e.id) return;
+    mq.pid = (mq.pid + 1) % 65535; if (!mq.pid) mq.pid = 1;
+    var pid = mq.pid;
+    mq.pending[pid] = e.id;
+    e.pid = pid;
+    if (!mqPublishQ(e.topic, e.payload, e.retain, pid)) { delete mq.pending[pid]; delete e.pid; }
+  });
+  saveDB();
+}
+function mqSendOrQueue(topic, payload, retain, tag) {
+  db.outbox = db.outbox || [];
+  db.outbox.push({ id: uid('ob'), topic: topic, payload: payload, retain: !!retain, ts: Date.now(), tag: tag || '' });
+  saveDB();
+  mqFlushOutbox();
+  if (!mq.ready) mqConnect();
+  return (db.outbox || []).length === 0;
+}
+
+/* ================= جهاز المحل: استقبال الطلبات ================= */
+function mqOrdersBase() { var id = shopIdentity(); return id ? ('dukkani/' + id.id + '/orders') : ''; }
+function mqRepliesBase() { var id = shopIdentity(); return id ? ('dukkani/' + id.id + '/replies') : ''; }
+function mqCustomerRepliesBase() {
+  var c = customerShop();
+  return c ? ('dukkani/' + c.id + '/replies') : '';
+}
+function mqStartShopChannel() {
+  var id = shopIdentity();
+  if (!id || !mqCryptoOK()) return;
+  mqConnect();
+  mqSubscribe(mqOrdersBase() + '/+', function (payload, retained) {
+    mqDecrypt(id.key, payload).then(function (msg) {
+      if (msg && msg.kind === 'order') mqTakeOrder(msg, retained);
+    });
+  });
+}
+function mqTakeOrder(msg, retained) {
+  db.requests = db.requests || [];
+  window.__mqLog = window.__mqLog || [];
+  window.__mqLog.push([String(msg.id || ''), retained ? 1 : 0, Date.now()]);
+  if (db.requests.some(function (r) { return r.id === msg.id; })) return;
+  /* شبكة أمان: نفس الطلب (وقت + إجمالي + اسم) ما يتسجلش مرتين */
+  var mt = Number(msg.ts) || 0;
+  if (db.requests.some(function (r) {
+    return Math.abs((Number(r.ts) || 0) - mt) < 5000 && Math.round(Number(r.total) || 0) === Math.round(Number(msg.total) || 0) &&
+      String(r.name || '') === String(msg.name || '');
+  })) return;
+  var req = {
+    id: msg.id, ts: Number(msg.ts) || Date.now(), name: msg.name || 'عميل التطبيق',
+    items: (msg.items || []).map(function (a) {
+      return { id: a[0], name: a[1], unit: a[2], qty: Number(a[3]) || 1, sell: Number(a[4]) || 0, service: !!a[5] };
+    }),
+    total: Number(msg.total) || 0, status: 'new', reply: '', note: msg.note || '',
+    via: 'mqtt', fromCustomer: msg.from || ''
+  };
+  if (!req.items.length) return;
+  db.requests.push(req);
+  audit('mqtt-order', 'طلب مباشر من ' + req.name + ' · ' + money0(req.total));
+  saveDB();
+  toast('طلب جديد من ' + req.name + ' · ' + money0(req.total), 'ok');
+  try { render(); } catch (e) {}
+}
+function mqSendReply(r) {
+  var id = shopIdentity();
+  if (!id || !r) return;
+  mqEncrypt(id.key, { v: 1, kind: 'reply', id: r.id, reply: r.reply || '', status: r.status || 'new', at: Date.now() })
+    .then(function (enc) { if (enc) mqSendOrQueue(mqRepliesBase() + '/' + r.id, enc, true, 'reply'); })
+    .catch(function () {});
+}
+
+/* ================= تطبيق الزبون: إرسال الطلب ================= */
+function mqCustomerSendOrder(req) {
+  var c = customerShop();
+  if (!c || !mqCryptoOK()) return Promise.resolve(false);
+  var payload = {
+    v: 1, kind: 'order', id: req.id, ts: req.ts, name: req.name, note: req.note || '',
+    total: req.total, from: (db.settings && db.settings.guestName) || '',
+    items: (req.items || []).map(function (i) {
+      return [i.id, i.name, i.unit || '', Number(i.qty) || 1, Number(i.sell) || 0, i.service ? 1 : 0];
+    })
+  };
+  return mqEncrypt(c.key, payload).then(function (enc) {
+    var ok = mqSendOrQueue('dukkani/' + c.id + '/orders/' + req.id, enc, true, 'order');
+    return ok;
+  }).catch(function () { return false; });
+}
+function mqStartCustomerChannel() {
+  var c = customerShop();
+  if (!c || !mqCryptoOK()) return;
+  mqConnect();
+  mqSubscribe(mqCustomerRepliesBase() + '/+', function (payload) {
+    mqDecrypt(c.key, payload).then(function (msg) {
+      if (!msg || msg.kind !== 'reply') return;
+      var hit = (db.requests || []).filter(function (r) { return r.id === msg.id; })[0];
+      if (!hit) return;
+      hit.reply = msg.reply || '';
+      if (msg.status && msg.status !== 'new') hit.status = msg.status;
+      saveDB();
+      try { render(); } catch (e) {}
+      toast('رد المحل على طلبك: ' + (msg.reply || 'اتحدّثت الحالة'), 'ok');
+    });
+  });
+}
+function mqBoot() {
+  adoptShopFromUrl();
+  if (!mqCryptoOK()) return;
+  if (shopIsDevice()) { deviceRegister(); mqStartShopChannel(); }
+  else if (customerShop()) { mqStartCustomerChannel(); }
+  setInterval(function () { mqFlushOutbox(); }, 20000);
+}
+
+/* ================= واجهة ================= */
+function mqStatusRowHTML() {
+  var st = mqState();
+  var cls = st === 'on' ? 'ok' : (st === 'connecting' ? 'low' : 'out');
+  return '<div class="list-row"><span class="thumb' + (st === 'on' ? '' : ' amber') + '">' + icon('wa') + '</span>' +
+    '<span class="grow"><span class="t">قناة الطلبات المباشرة</span>' +
+    '<span class="s">' + mqStateText() + ((db.outbox || []).length ? ' · ' + num(db.outbox.length) + ' في الطابور' : '') + '</span></span>' +
+    '<span class="end"><span class="pill ' + cls + '">' + (st === 'on' ? 'شغالة' : 'مقفولة') + '</span></span></div>';
+}
+function mqIdentitySheet() {
+  var id = shopIdentity();
+  var h = sheetHead('هوية المحل والقناة');
+  h += '<div class="sheet-body">';
+  if (!id) { h += '<div class="card empty">' + icon('alert') + 'لسه ما اتسجلش جهاز المحل.</div>'; }
+  else {
+    h += '<div class="card list">' + mqStatusRowHTML() + '</div>';
+    h += '<div class="field"><label>كود استعادة جهاز المحل (12 حرف)</label>' +
+      '<div class="code-box" id="shop-code">' + esc(id.code) + '</div></div>';
+    h += '<button class="btn btn-quiet btn-block" data-act="copy-shop-code">' + icon('copy') + 'نسخ الكود</button>';
+    h += '<div class="field"><label>رابط كتالوج الزباين</label>' +
+      '<div class="code-box small" dir="ltr">' + esc(catalogLink()) + '</div></div>';
+    h += '<button class="btn btn-quiet btn-block" data-act="copy-catalog-link">' + icon('share') + 'نسخ الرابط</button>';
+    h += '<p class="muted" style="font-size:12px;text-align:center;line-height:1.7">' +
+      'الزبون يفتح الرابط ده مرة واحدة، وبعدها طلباته توصل هنا على طول بدون واتساب.<br>' +
+      'الكود والرابط سرّ المحل — اللي معاه الرابط يقدر يقرا رسائل القناة.</p>';
+  }
+  h += '<button class="btn btn-quiet btn-block" data-act="close-sheet">تم</button></div>';
+  openSheet(h);
+}
+function mqDeviceBlockedSheet() {
+  var h = sheetHead('الجهاز ده مش جهاز المحل');
+  h += '<div class="sheet-body">' +
+    '<div class="card empty">' + icon('alert') + 'الجهاز ده عليه كتالوج المحل بس. لوحة الإدارة بتفتح من جهاز المحل.</div>' +
+    '<div class="field"><label for="i-recover">كود استعادة جهاز المحل (12 حرف)</label>' +
+    '<input id="i-recover" dir="ltr" autocomplete="off" placeholder="ABCD-EFGH-JKLM"></div>' +
+    '<button class="btn btn-primary btn-block" data-act="device-recover">استخدم الكود</button>' +
+    '<button class="btn btn-quiet btn-block" data-act="close-sheet">رجوع للكتالوج</button></div>';
+  openSheet(h);
+}
+function deviceRecoverFromSheet() {
+  var v = (document.getElementById('i-recover') || {}).value || '';
+  deviceRecover(v);
+}
+function copyShopCode() { var id = shopIdentity(); if (id) { copyText(id.code); toast('نسخنا كود المحل', 'ok'); } }
+function copyCatalogLink() { var l = catalogLink(); if (l) { copyText(l); toast('نسخنا رابط الكتالوج', 'ok'); } }
+
+/* ================= كتالوج المحل يوصل لجهاز الزبون ================= */
+var mqCatHash = '';
+function mqCatalogJSON() {
+  return JSON.stringify((db.products || []).map(function (p) {
+    return [p.id, p.name, p.unit || '', Number(p.sell) || 0, p.service ? 1 : 0, p.available === false ? 0 : 1];
+  }));
+}
+function mqPublishCatalogIfChanged(force) {
+  var id = shopIdentity();
+  if (!id || !mq.ready) return;
+  var json = mqCatalogJSON();
+  var h = sha256Hex(json);
+  if (!force && h === mqCatHash) return;
+  mqCatHash = h;
+  var items = JSON.parse(json);
+  mqEncrypt(id.key, { v: 1, kind: 'catalog', at: Date.now(), items: items }).then(function (enc) {
+    if (enc) mqPublish('dukkani/' + id.id + '/catalog', enc, true);
+  }).catch(function () {});
+}
+function mqTakeCatalog(msg) {
+  if (!msg || msg.kind !== 'catalog' || !msg.items) return;
+  var cur = mqCatalogJSON(), next = JSON.stringify(msg.items);
+  if (cur === next) return;
+  db.products = msg.items.map(function (a) {
+    return { id: a[0], name: a[1], unit: a[2], sell: Number(a[3]) || 0, buy: 0, qty: 0, min: 0,
+      service: !!a[4], available: a[5] !== 0, remote: true };
+  });
+  db.settings.remoteCatalogAt = Date.now();
+  saveDB();
+  try { render(); } catch (e) {}
+}
+function mqCatalogTopic(id) { return 'dukkani/' + id + '/catalog'; }
+
+/* ================= تشغيل ================= */
+function mqBoot() {
+  adoptShopFromUrl();
+  if (!mqCryptoOK()) return;
+  if (shopIsCustomerDevice()) {
+    var c = customerShop();
+    mqConnect();
+    mqSubscribe(mqCatalogTopic(c.id), function (payload) {
+      mqDecrypt(c.key, payload).then(mqTakeCatalog);
+    });
+    mqStartCustomerChannel();
+    return;
+  }
+  if (!shopIsDevice() && db.settings && db.settings.adminPin) deviceRegister();
+  if (shopIsDevice()) { deviceRegister(); mqStartShopChannel(); }
+  setInterval(function () { mqFlushOutbox(); }, 20000);
+}
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', function () { setTimeout(mqBoot, 900); });
+} else {
+  setTimeout(mqBoot, 900);
+}
+/* نهاية الملف — علامة سطر أخير ثابتة عشان المحررات ما تعيدش التنسيق */
