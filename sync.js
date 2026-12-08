@@ -2,7 +2,7 @@
    كل سجل له وقت تعديل (u) ورقم نسخة من السيرفر (rv). المحذوف بيتسجل علامة حذف.
    التعارض: دمج على مستوى الحقل، والكميات بتتجمع كفروق، وأي تعارض حقيقي بيتحفظ ويظهر للأدمن. */
 var SY_KEY = NS + 'sync.v1';
-var SY_COLLS = { products: 'm', customers: 'm', orders: 'm', shifts: 'm', sales: 'l', entries: 'l', stockTakes: 'l' };
+var SY_COLLS = { products: 'm', customers: 'm', orders: 'm', shifts: 'm', sales: 'l', entries: 'l', stockTakes: 'l', expenses: 'l' };
 var SY_DELTA = ['qty', 'points'];
 var SY_CFG_SET = ['lowStockDefault', 'loyalty', 'gasId', 'lang', 'shopNote'];
 var SY_ID = /^[A-Za-z0-9_.-]{1,64}$/;
