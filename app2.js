@@ -283,6 +283,9 @@ function viewCustomer(id) {
   return h;
 }
 
+function todayStart() {
+  var d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime();
+}
 function reportsBreakdownHTML() {
   var list = salesOfDay(Date.now());
   if (!list.length) return '';
@@ -313,6 +316,15 @@ function reportsBreakdownHTML() {
       '<span class="grow"><span class="t">متوسط الفاتورة اليوم</span>' +
       '<span class="s">' + num(__today.length) + ' فاتورة</span></span>' +
       '<span class="end"><span class="amt">' + money0(Math.round(__avg)) + '</span></span></div></div>';
+  }
+  var __rq = (db.requests || []).filter(function (r) { return r.ts >= __d0.getTime(); });
+  if (__rq.length) {
+    var __rqNew = __rq.filter(function (r) { return r.status === 'new'; }).length;
+    var __rqTot = __rq.reduce(function (t, r) { return t + (Number(r.total) || 0); }, 0);
+    h += '<div class="card list" style="margin-bottom:10px"><div class="list-row">' +
+      '<span class="grow"><span class="t">طلبات اليوم</span>' +
+      '<span class="s">' + num(__rq.length) + ' طلب · ' + num(__rqNew) + ' لسه جديد</span></span>' +
+      '<span class="end"><span class="amt">' + money0(__rqTot) + '</span></span></div></div>';
   }
   var custs = Object.keys(byCust);
   if (custs.length) {
@@ -798,6 +810,17 @@ function viewReports() {
     h += '</button>';
   });
   h += '</div>';
+
+  var __rq2 = (db.requests || []).filter(function (r) { return r.ts >= todayStart(); });
+  if (__rq2.length) {
+    var __rq2New = __rq2.filter(function (r) { return r.status === 'new'; }).length;
+    var __rq2Tot = __rq2.reduce(function (t, r) { return t + (Number(r.total) || 0); }, 0);
+    h += '<div class="h-sec"><span>طلبات اليوم</span></div>';
+    h += '<div class="card list"><div class="list-row">' +
+      '<span class="grow"><span class="t">' + num(__rq2.length) + ' طلب</span>' +
+      '<span class="s">' + num(__rq2New) + ' لسه جديد</span></span>' +
+      '<span class="end"><span class="amt">' + money0(__rq2Tot) + '</span></span></div></div>';
+  }
 
   h += '<div class="h-sec"><span>الأكثر بيعاً اليوم</span></div>';
   if (!top.length) {
