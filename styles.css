@@ -1850,3 +1850,7 @@ body.user-mode #main { padding-bottom: 96px; }
 .my-code.small { padding: 8px 12px; margin: 6px 0; }
 .my-code.small b { font-size: 16px; }
 .mine-row .pill { white-space: normal; text-align: center; max-width: 150px; line-height: 1.35; }
+.sync-line { display: flex; align-items: center; gap: 8px; width: 100%; margin: 8px 0 0; padding: 7px 12px; border-radius: 12px; background: var(--surface-2, #f3f1ec); border: 1px solid rgba(0,0,0,.06); font: inherit; font-size: 12.5px; color: inherit; text-align: right; }
+.sync-line .dot { width: 8px; height: 8px; border-radius: 50%; background: #2e9e5b; flex: none; }
+.sync-line.warn .dot { background: #d9822b; }
+.sync-line .tx { flex: 1; min-width: 0; }
