@@ -95,7 +95,7 @@ function icon(id, cls) {
 var DEFAULT_SHOP = { name: 'السوق الصغير للتوفير', phone: '0123577469' };
 var db = null;
 var cart = {};              // productId -> qty (session only)
-var ui = { q: '', filter: 'all', sellQ: '', debtTab: 'debts', debtQ: '', pay: 'cash', creditCustomer: '',
+var ui = { q: '', filter: 'all', cat: '', sellQ: '', catSell: '', debtTab: 'debts', debtQ: '', pay: 'cash', creditCustomer: '',
   hq: '', paid: '', custForSale: '', payAmt: '', qprice: null, plMode: 'share', plCust: '', more: {},
   disc: '', discType: 'amount', openCash: '', closeCash: '', shiftNote: '', userPin: '', pendingUser: '',
   bc: '', cardAmt: '', redeemPts: '', stockQty: '', stockReason: '', scanMode: '', vq: '' };
@@ -130,9 +130,15 @@ function loadDB() {
   adoptLegacyIfAny();
   /* اسم الدكان الافتراضي الجديد + رقم الهاتف (مرة واحدة، ولو المستخدم ما غيّرهاش) */
   if (!db.shop) db.shop = {};
-  /* اسم المحل والرقم ثابتين في هذا الإصدار (زي إيكو) */
-  db.shop.name = DEFAULT_SHOP.name;
-  db.shop.phone = DEFAULT_SHOP.phone;
+  /* v55: اسم المحل اللي المستخدم كتبه هو اللي يفضل بعد إعادة التحميل.
+     اسم ورقم الديمو القديم ما يرجعوش أبداً، وأي اسم افتراضي قديم يتحوّل لفراغ
+     عشان شاشة الإعداد هي اللي تاخد الاسم الحقيقي. */
+  var __nm = String(db.shop.name || '').trim();
+  var __ph = String(db.shop.phone || '').trim();
+  if (__nm === DEFAULT_SHOP.name || __nm === 'دكان النيل' || __nm === 'دكاني') __nm = '';
+  if (__ph === DEFAULT_SHOP.phone || __ph === '+249910001001') __ph = '';
+  db.shop.name = __nm;
+  db.shop.phone = __ph;
   (db.customers || []).forEach(function (c) { if (!c.code) c.code = nextCustomerCode(); });
   saveDB();
 }
@@ -377,6 +383,7 @@ function normalize(d) {
     if (!p.barcode) p.barcode = '';
     p.wholesale = Number(p.wholesale) || 0;
     if (!Array.isArray(p.variants)) p.variants = [];
+    p.category = String(p.category || '').trim();
   });
   d.customers.forEach(function (c) {
     c.creditLimit = Number(c.creditLimit) || 0;
@@ -398,6 +405,13 @@ function normalize(d) {
   d.customers = Array.isArray(d.customers) ? d.customers : [];
   d.entries = Array.isArray(d.entries) ? d.entries : [];
   d.orders = Array.isArray(d.orders) ? d.orders : [];
+  d.expenses = Array.isArray(d.expenses) ? d.expenses : [];
+  d.expenses.forEach(function (x) {
+    x.amount = Number(x.amount) || 0;
+    x.name = String(x.name || '').trim();
+    x.note = String(x.note || '').trim();
+    if (!x.ts) x.ts = Date.now();
+  });
   d.seq = d.seq || { sale: 1 };
   return d;
 }
@@ -562,6 +576,9 @@ function dayStats(ts) {
     else if (s.pay === 'wallet') out.wallet += s.total;
     else out.cash += s.total;
   });
+  out.exp = 0;
+  (db.expenses || []).forEach(function (x) { if (dayKey(x.ts) === k) out.exp += Number(x.amount) || 0; });
+  out.net = out.profit - out.exp;
   __c.day = __c.day || {};
   __c.day[k] = out;
   return out;
@@ -1257,21 +1274,48 @@ function viewProducts() {
     '<input id="q-products" type="search" placeholder="دوّر على صنف بالاسم" value="' + esc(ui.q) + '" data-input="q-products" autocomplete="off">' +
     (ui.q ? '<button class="clr" data-act="clear-q" aria-label="مسح">' + icon('x') + '</button>' : '') + '</div>';
   h += '<div class="seg" role="group">' + segBtn('all', 'الكل') + segBtn('low', 'ناقصة') + segBtn('out', 'نفدت') + segBtn('svc', 'خدمات') + segBtn('nobc', 'بلا باركود') + '</div>';
+  h += catChipsHTML(ui.cat, 'cat');
   h += '<div class="sort-row">' +
     '<button class="sort-chip" data-act="prod-sort" data-val="name" aria-pressed="' + ((ui.psort || 'name') === 'name') + '">الاسم</button>' +
     '<button class="sort-chip" data-act="prod-sort" data-val="low" aria-pressed="' + (ui.psort === 'low') + '">الأقل كمية</button>' +
     '<button class="sort-chip" data-act="prod-sort" data-val="price" aria-pressed="' + (ui.psort === 'price') + '">الأغلى</button>' +
     '<button class="sort-chip" data-act="prod-sort" data-val="last" aria-pressed="' + (ui.psort === 'last') + '">آخر بيع</button>' +
     '</div>';
-  h += '<div id="products-list">' + productsListHTML() + '</div>';
-  h += '<div class="row-2" style="margin-top:10px">';
+  h += '<div class="row-2" style="margin-top:2px">';
   h += '<button class="btn btn-quiet" data-act="import-products">' + icon('upload') + 'استيراد CSV</button>';
   h += '<button class="btn btn-quiet" data-act="export-products">' + icon('download') + 'تصدير CSV</button>';
   h += '</div>';
+  h += '<div class="row-2" style="margin-top:8px">';
+  h += '<button class="btn btn-quiet" data-act="print-stock">' + icon('print') + 'قائمة الأسعار</button>';
+  h += '<button class="btn btn-quiet" data-act="labels">' + icon('print') + 'ملصقات الباركود</button>';
+  h += '</div>';
+  h += '<div id="products-list">' + productsListHTML() + '</div>';
   h += '<input type="file" id="csv-file" accept=".csv,text/csv" hidden>';
-  h += '<button class="btn btn-quiet btn-block print-btn" data-act="print-stock">' + icon('print') + 'طباعة قائمة الأصناف والأسعار</button>';
   h += '<button class="fab" data-act="new-product">' + icon('plus') + 'صنف جديد</button>';
   return h;
+}
+
+/* تصنيفات الأصناف: بتتجمع من الأصناف نفسها — ما في جدول تصنيفات منفصل */
+function allCats() {
+  var seen = {}, out = [];
+  (db.products || []).forEach(function (p) {
+    var c = String(p.category || '').trim();
+    if (c && !seen[c]) { seen[c] = 1; out.push(c); }
+  });
+  return out.sort(function (a, b) { return a.localeCompare(b, 'ar'); });
+}
+function catsList() {
+  return allCats().map(function (c) { return '<option value="' + esc(c) + '"></option>'; }).join('');
+}
+function catChipsHTML(cur, actName) {
+  var cats = allCats();
+  if (!cats.length) return '';
+  var h = '<div class="cat-row">';
+  h += '<button class="cat-chip' + (!cur ? ' on' : '') + '" data-act="' + actName + '" data-val="">الكل</button>';
+  cats.forEach(function (c) {
+    h += '<button class="cat-chip' + (cur === c ? ' on' : '') + '" data-act="' + actName + '" data-val="' + esc(c) + '">' + esc(c) + '</button>';
+  });
+  return h + '</div>';
 }
 
 function segBtn(val, label) {
@@ -1281,6 +1325,7 @@ function segBtn(val, label) {
 function filteredProducts() {
   var q = normAr(ui.q);
   return db.products.filter(function (p) {
+    if (ui.cat && String(p.category || '') !== ui.cat) return false;
     if (ui.filter === 'svc') return !!p.service;
     if (ui.filter === 'nobc') return !p.service && !p.barcode;
     if (p.service && ui.filter !== 'all') return false;
@@ -1365,6 +1410,7 @@ function viewSell() {
   h += '<div class="row-2" style="margin-bottom:8px">' +
     '<button class="btn btn-quiet" data-act="scan">' + icon('search') + 'مسح باركود</button>' +
     '<button class="btn btn-quiet" data-act="held">' + icon('book') + 'فواتير معلّقة</button></div>';
+  h += catChipsHTML(ui.catSell, 'cat-sell');
   h += '<div class="search">' + icon('search') +
     '<input id="q-sell" type="search" placeholder="دوّر على صنف" value="' + esc(ui.sellQ) + '" data-input="q-sell" autocomplete="off">' +
     (ui.sellQ ? '<button class="clr" data-act="clear-sell-q" aria-label="مسح">' + icon('x') + '</button>' : '') + '</div>';
@@ -1405,7 +1451,10 @@ function lastSoldMap() {
 
 function sellGridHTML() {
   var q = normAr(ui.sellQ);
-  var list = db.products.filter(function (p) { return !q || normAr(p.name).indexOf(q) >= 0; });
+  var list = db.products.filter(function (p) {
+    if (ui.catSell && String(p.category || '') !== ui.catSell) return false;
+    return !q || normAr(p.name).indexOf(q) >= 0;
+  });
   var sold = lastSoldMap();
   list.sort(function (a, b) {
     var sa = sold[a.id] || 0, sb = sold[b.id] || 0;
