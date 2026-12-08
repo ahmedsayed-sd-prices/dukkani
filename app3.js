@@ -89,6 +89,7 @@ function receiptSheet(saleId) {
     h += '<div class="calc-line"><span>الخصم</span><b style="color:var(--red)">− ' + money0(s.discount) + '</b></div>';
   }
   h += '<div class="calc-line"><span>الإجمالي</span><b>' + money0(s.total) + '</b></div>';
+  if (s.note) h += '<div class="calc-line"><span>ملاحظة العميل</span><b style="font-size:13px;max-width:60%;text-align:left">' + esc(s.note) + '</b></div>';
   h += '<div class="calc-line profit"><span>الربح</span><b>' + money0(s.profit) + '</b></div>';
   if (s.redeemVal) h += '<div class="calc-line"><span>نقاط مستبدلة</span><b style="color:var(--green)">-' + money0(s.redeemVal) + '</b></div>';
   h += '<div class="calc-line"><span>الدفع</span><b style="font-size:15px">' + payLabel(s.pay) + (s.pay === 'credit' && cust ? ' — ' + esc(cust.name) : '') + '</b></div>';
