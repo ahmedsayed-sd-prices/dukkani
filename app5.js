@@ -498,12 +498,9 @@ function mqStartCustomerChannel() {
 function mqBoot() {
   adoptShopFromUrl();
   if (!mqCryptoOK()) return;
-  if (customerShop() && !shopIsDevice()) { mqStartCustomerChannel(); }
-  else {
-    /* v54: أول ما التطبيق يفتح = محل جديد بكوده ومفتاحه، من غير أي خطوة يدوية */
-    deviceRegister();
-    mqStartShopChannel();
-  }
+  /* v56: مفيش محل بيتعمل لوحده. المحل بيتعمل مرة واحدة من جوه لوحة الإدارة. */
+  if (customerShop() && !shopIsDevice()) mqStartCustomerChannel();
+  else if (shopIsDevice()) mqStartShopChannel();
   setInterval(function () { mqFlushOutbox(); }, 20000);
 }
 
@@ -520,7 +517,10 @@ function mqIdentitySheet() {
   var id = shopIdentity();
   var h = sheetHead('هوية المحل والقناة');
   h += '<div class="sheet-body">';
-  if (!id) { h += '<div class="card empty">' + icon('alert') + 'لسه ما اتسجلش جهاز المحل.</div>'; }
+  if (!id) {
+    h += '<div class="card empty">' + icon('alert') + 'لسه ما فيش هوية للمحل.<br>اعملها مرة واحدة من هنا، وبعدها كود المحل ورابط الكتالوج بيشتغلوا.</div>';
+    h += '<button class="btn btn-primary btn-block" data-act="shop-create">' + icon('plus') + 'أنشئ هوية المحل</button>';
+  }
   else {
     h += '<div class="card list">' + mqStatusRowHTML() + '</div>';
     h += '<div class="field"><label>كود استعادة جهاز المحل (12 حرف)</label>' +
@@ -723,6 +723,7 @@ function labelsSheet() {
     h += '<p class="muted" style="font-size:13.5px;line-height:1.7">ملصق لكل صنف فيه باركود — ' +
       num(withBc.length) + ' صنف. الملصق فيه اسم الصنف والسعر والباركود.</p>';
     h += '<button class="btn btn-primary btn-block" data-act="print-labels">' + icon('print') + 'اختار حجم الورق واطبع</button>';
+    if (typeof loadLib === 'function') loadLib('barcode.js', function () {});
   }
   h += '<button class="btn btn-ghost btn-block" data-act="close-sheet">إغلاق</button></div>';
   openSheet(h);
