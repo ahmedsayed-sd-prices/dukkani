@@ -1830,3 +1830,8 @@ body.user-mode #main { padding-bottom: 96px; }
 #sheet-root .fld { display: block; margin: 10px 0; }
 #sheet-root .fld > span { display: block; font-size: 12.5px; font-weight: 700; color: var(--muted); margin-bottom: 5px; }
 #sheet-root .fld input { width: 100%; height: 46px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: #fff; font: inherit; font-size: 15px; color: var(--ink); }
+
+/* v41c: نافذة طلبات العملاء */
+.req-window { margin: 18px 0 14px; padding: 4px 12px 12px; border-radius: 20px; background: var(--clay-soft); border: 1px solid rgba(194,84,43,.28); }
+.req-window .h-sec { margin-top: 10px; }
+.req-window .card { margin-bottom: 0; }
