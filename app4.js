@@ -26,8 +26,9 @@ function guestProfile() {
 function welcomeHTML() {
   var g = guestProfile();
   if (!g.since || Date.now() - g.since > 3600000) return '';
+  var tail = __guestHasShop ? ' — اختر الأصناف وابعت طلبك للمحل' : ' — اكتب كود المحل اللي صاحبه باعتهولك عشان تشوف الأصناف';
   return '<div class="welcome">' + icon('user') +
-    '<span>أهلاً بك يا <b>' + esc(g.name) + '</b> — اختر الأصناف وابعت طلبك للمحل</span></div>';
+    '<span>أهلاً بك يا <b>' + esc(g.name) + '</b>' + tail + '</span></div>';
 }
 
 /* ---------- سلة الزائر ---------- */
@@ -75,7 +76,10 @@ function userGridHTML() {
   });
   if (!list.length) {
     return '<div class="card empty">' + icon('box') +
-      (all.length ? 'ما في صنف بالاسم ده.' : 'المحل لسه ما أضاف أصناف.') +
+      (all.length ? 'ما في صنف بالاسم ده.'
+        : (__guestNoShop ? 'لسه ما اخترتش محل — اكتب كود المحل فوق.'
+          : (__guestHasShop ? 'لسه ما وصلش كتالوج المحل — اسأل صاحب المحل يبعتلك الرابط تاني.'
+            : 'المحل لسه ما أضاف أصناف.'))) +
       (all.length ? '<br><button class="btn btn-quiet btn-block" style="margin-top:10px" data-act="g-ask-q">اسأل المحل على واتساب</button>' : '') +
       '</div>';
   }
@@ -150,17 +154,26 @@ function userBarHTML() {
   return '<div class="guest-bar"><span class="gb-info"><b>' + num(n) + '</b> صنف · ' + money0(guestTotal()) + '</span>' +
     '<button class="btn btn-primary" data-act="g-review">' + icon('check') + 'متابعة الطلب · ' + num(n) + '</button></div>';
 }
+var __guestNoShop = false;
+var __guestHasShop = false;
 function renderUser() {
   if (!window.__gcLoaded) { window.__gcLoaded = 1; gcLoad(); }
   var cs0 = (typeof customerShop === 'function') ? customerShop() : null;
+  __guestNoShop = !cs0;
+  __guestHasShop = !!cs0;
   if (needsShopCode()) { renderShopCode(); return; }
   var main = document.getElementById('main');
   var h = '';
   h += '<div class="guest-top"><span class="gt-name" data-hold="admin">' + esc(db.shop.name || (cs0 ? cs0.name : '') || '') + '</span></div>';
   h += welcomeHTML();
-  h += orderViaNoteHTML();
-  var __cs = (typeof customerShop === 'function') ? customerShop() : null;
-  if (__cs && !__cs.pub && __cs.legacy) {
+  if (cs0 && (cs0.pub || cs0.legacy)) h += orderViaNoteHTML();
+  else if (!cs0) {
+    h += '<div class="card" style="padding:14px;margin-bottom:10px">' +
+      '<div style="font-weight:800;margin-bottom:4px">لسه ما اخترتش محل</div>' +
+      '<div class="muted" style="font-size:13px;line-height:1.7">اكتب كود المحل اللي صاحبه باعتهولك عشان تشوف الكتالوج وتبعت طلبك.</div>' +
+      '<button class="btn btn-primary btn-block" style="margin-top:10px" data-act="g-code-again">' + icon('grid') + 'اكتب كود المحل</button></div>';
+  }
+  if (cs0 && !cs0.pub && cs0.legacy) {
     h += '<p class="close-warn">' + icon('alert') + '<span>القناة اتغيّرت — حدّث التطبيق من جديد عشان طلباتك توصل للمحل على طول.</span></p>';
   }
   var __os = shopOpenState();
@@ -252,7 +265,6 @@ function setupDone() {
   if (p1 !== p2) { if (err) err.textContent = 'التأكيد ما طابق — اكتب نفس الكلمة تاني'; return; }
   db.shop = db.shop || {};
   db.shop.name = nm;
-  if (!db.shop.phone || db.shop.phone === DEFAULT_SHOP.phone) db.shop.phone = '';
   pinSet(p1);
   db.settings.setupDone = true;
   db.settings.uiMode = 'admin';
@@ -268,6 +280,11 @@ function render() {
   try { syncShopChrome(); } catch (e) {}
   if (!window.__abTick) { window.__abTick = 1; autoBackupTick(); }
   if (typeof mqPublishCatalogIfChanged === 'function') { try { mqPublishCatalogIfChanged(); } catch (e) {} }
+  /* v57: جهاز اتسجل كجهاز محل من نسخة قديمة بيفتح على بوابة كلمة السر، مش صفحة زبون */
+  if (typeof shopIsDevice === 'function' && shopIsDevice() && uiMode() !== 'admin') {
+    db.settings.uiMode = 'admin';
+    saveDB();
+  }
   if (uiMode() === 'user') { document.body.classList.remove('locked'); renderUser(); return; }
   if (!adminUnlocked) { renderLock(); return; }
   document.body.classList.remove('user-mode');
@@ -283,6 +300,8 @@ function needsShopCode() {
   if (typeof shopIsDevice === 'function' && shopIsDevice()) return false;
   if ((db.products || []).length) return false;
   if (db.settings && db.settings.adminPin) return false;
+  if (db.settings && db.settings.shopCode) return false;
+  if ((db.sales || []).length || (db.customers || []).length) return false;
   return true;
 }
 function renderShopCode() {
