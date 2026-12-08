@@ -281,7 +281,7 @@ function render() {
   if (!window.__abTick) { window.__abTick = 1; autoBackupTick(); }
   if (typeof mqPublishCatalogIfChanged === 'function') { try { mqPublishCatalogIfChanged(); } catch (e) {} }
   /* v57: جهاز اتسجل كجهاز محل من نسخة قديمة بيفتح على بوابة كلمة السر، مش صفحة زبون */
-  if (typeof shopIsDevice === 'function' && shopIsDevice() && uiMode() !== 'admin') {
+  if (typeof shopIsDevice === 'function' && shopIsDevice() && uiMode() !== 'admin' && !window.__catPreview) {
     db.settings.uiMode = 'admin';
     saveDB();
   }
@@ -342,7 +342,7 @@ document.addEventListener('pointerdown', function (e) {
   if (!t) return;
   if (typeof uiMode === 'function' && uiMode() === 'admin') return;
   __holdClear();
-  __holdT = setTimeout(function () { __holdClear(); openAdminGate(); }, 2000);
+  __holdT = setTimeout(function () { __holdClear(); window.__catPreview = 0; openAdminGate(); }, 2000);
 }, true);
 document.addEventListener('pointerup', __holdClear, true);
 document.addEventListener('pointercancel', __holdClear, true);
@@ -754,7 +754,7 @@ document.addEventListener('click', function (e) {
   else if (act === 'device-recover') deviceRecoverFromSheet();
   else if (act === 'mq-reconnect') { mqConnect(); toast('بنحاول نتصل بالقناة', 'ok'); }
   else if (act === 'lock-go') lockGo();
-  else if (act === 'lock-user') { setUiMode('user'); }
+  else if (act === 'lock-user') { window.__catPreview = 1; setUiMode('user'); }
   else if (act === 'pin-change-sheet') pinChangeSheet();
   else if (act === 'pin-change') pinChange();
   else if (act === 'lock-now') { closeSheet(); adminUnlocked = false; render(); toast('اتقفلت لوحة الإدارة', 'ok'); }
