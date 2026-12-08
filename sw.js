@@ -1,6 +1,6 @@
 /* دكاني — service worker
    يخزّن التطبيق كامل على الجهاز، فيشتغل بدون إنترنت بعد أول فتحة. */
-var CACHE = 'dukkani-v45a';
+var CACHE = 'dukkani-v46a';
 var ASSETS = [
   './',
   './index.html',
@@ -9,10 +9,10 @@ var ASSETS = [
   './styles.css?v=41',
   './app.js',
   './app.js?v=9',
-  './app2.js?v=5',
+  './app2.js?v=6',
   './app3.js?v=5',
-  './app4.js?v=18',
-  './relay.js?v=2',
+  './app4.js?v=19',
+  './relay.js?v=3',
   './manifest.webmanifest',
   './icon.svg',
   './icon-192.png',
