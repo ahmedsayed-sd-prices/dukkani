@@ -353,6 +353,10 @@ function viewMore() {
     '<span class="grow"><span class="t">بيانات المحل</span><span class="s">' +
     esc(db.shop.name || 'بدون اسم') + (db.shop.phone ? ' · <span class="ltr">' + esc(db.shop.phone) + '</span>' : ' · بدون رقم') +
     '</span></span><svg class="chev"><use href="#i-chev"/></svg></button>';
+  h += '<button class="list-row" data-act="x-shopnote"><span class="thumb">' + icon('edit') + '</span>' +
+    '<span class="grow"><span class="t">ملاحظة للزباين</span><span class="s">' +
+    ((db.settings && db.settings.shopNote) ? esc(String(db.settings.shopNote).slice(0, 60)) : 'تظهر للزبون في «عن المحل»: مواعيد، توصيل، أي كلام') +
+    '</span></span><svg class="chev"><use href="#i-chev"/></svg></button>';
   h += '<button class="list-row" data-act="audit"><span class="thumb">' + icon('book') + '</span>' +
     '<span class="grow"><span class="t">سجل التدقيق</span><span class="s">كل تعديل سعر وجرد ووردية وموظف</span></span>' +
     '<svg class="chev"><use href="#i-chev"/></svg></button>';
