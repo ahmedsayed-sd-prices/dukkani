@@ -703,7 +703,7 @@ main {
 #toast {
   position: fixed;
   inset-inline: 16px;
-  bottom: calc(var(--tab-h) + 84px + env(safe-area-inset-bottom));
+  bottom: calc(var(--tab-h) + 110px + env(safe-area-inset-bottom));
   z-index: 90;
   display: flex;
   justify-content: center;
