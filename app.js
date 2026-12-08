@@ -1255,7 +1255,7 @@ function viewProducts() {
   h += '<div class="search">' + icon('search') +
     '<input id="q-products" type="search" placeholder="دوّر على صنف بالاسم" value="' + esc(ui.q) + '" data-input="q-products" autocomplete="off">' +
     (ui.q ? '<button class="clr" data-act="clear-q" aria-label="مسح">' + icon('x') + '</button>' : '') + '</div>';
-  h += '<div class="seg" role="group">' + segBtn('all', 'الكل') + segBtn('low', 'ناقصة') + segBtn('out', 'نفدت') + segBtn('svc', 'خدمات') + '</div>';
+  h += '<div class="seg" role="group">' + segBtn('all', 'الكل') + segBtn('low', 'ناقصة') + segBtn('out', 'نفدت') + segBtn('svc', 'خدمات') + segBtn('nobc', 'بلا باركود') + '</div>';
   h += '<div class="sort-row">' +
     '<button class="sort-chip" data-act="prod-sort" data-val="name" aria-pressed="' + ((ui.psort || 'name') === 'name') + '">الاسم</button>' +
     '<button class="sort-chip" data-act="prod-sort" data-val="low" aria-pressed="' + (ui.psort === 'low') + '">الأقل كمية</button>' +
@@ -1280,6 +1280,7 @@ function filteredProducts() {
   var q = normAr(ui.q);
   return db.products.filter(function (p) {
     if (ui.filter === 'svc') return !!p.service;
+    if (ui.filter === 'nobc') return !p.service && !p.barcode;
     if (p.service && ui.filter !== 'all') return false;
     if (ui.filter === 'low' && stockState(p) === 'ok') return false;
     if (ui.filter === 'out' && stockState(p) !== 'out') return false;
@@ -1323,7 +1324,9 @@ function productsListHTML() {
     h += '<span class="info"><span class="name">' + esc(p.name) + '</span>';
     h += '<span class="meta">' + (p.service ? 'خدمة · بدون مخزون' : esc(p.unit) + ' · شراء ' + num(p.buy)) +
       (lastMap[p.id] ? ' · آخر بيع ' + arDateShort(lastMap[p.id]) : ' · ما اتباع') + '</span></span>';
-    h += '<span class="price"><span class="p" data-act="quick-price" data-id="' + p.id + '">' + num(p.sell) + '<small>' + CURRENCY + '</small>' + icon('edit', 'pen') + '</span>' +
+    h += '<span class="price"><span class="qstep"><i class="qs" data-act="qty-minus" data-id="' + p.id + '">−</i>' +
+      '<i class="qs" data-act="qty-plus" data-id="' + p.id + '">+</i></span>' +
+      '<span class="p" data-act="quick-price" data-id="' + p.id + '">' + num(p.sell) + '<small>' + CURRENCY + '</small>' + icon('edit', 'pen') + '</span>' +
       '<span class="q"><span class="pill ' + (p.service ? 'ok' : (s === 'ok' ? 'ok' : (s === 'out' ? 'out' : 'low'))) + '">' +
       (p.service ? 'خدمة' : (hasVariants(p) ? (s === 'out' ? 'نفدت' : 'باقي ' + num(totalQty(p)) + ' ' + esc(p.unit)) : stockLabel(p))) +
       '</span></span></span>';
