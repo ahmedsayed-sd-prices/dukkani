@@ -347,9 +347,12 @@ function mqStartShopChannel() {
     mqSubscribe(mqOrdersBase() + '/+', function (payload, retained) {
       mqOpen(pair.priv, payload).then(function (msg) {
         if (msg && msg.kind === 'order') { msg.ephPub = mqEphPubOf(payload); mqTakeOrder(msg, retained); return; }
-        return mqDecrypt(id.key, payload).then(function (m2) {
-          if (m2 && m2.kind === 'order') mqTakeOrder(m2, retained);
-        });
+        /* v53: DK2 وقف — بنعدّ الرسائل القديمة ونقول للمحل يبلّغ العميل */
+        if (String(payload || '').indexOf('DK2.') === 0) {
+          db.settings.legacyHits = { n: ((db.settings.legacyHits || {}).n || 0) + 1, at: Date.now() };
+          saveDB();
+          try { render(); } catch (e) {}
+        }
       });
     });
     mqPublishCatalogIfChanged(true);
@@ -408,14 +411,13 @@ function mqSendReply(r) {
   var id = shopIdentity();
   if (!id || !r) return;
   var body = { v: 1, kind: 'reply', id: r.id, reply: r.reply || '', status: r.status || 'new', at: Date.now() };
-  if (r.ephPub) {
-    mqSealTo(r.ephPub, body).then(function (s) {
-      if (s && s.env) mqSendOrQueue('dukkani/' + id.id + '/replies3/' + r.id, s.env, true, 'reply');
-    }).catch(function () {});
+  if (!r.ephPub) {
+    toast('الطلب ده من نسخة قديمة — العميل لازم يحدّث التطبيق عشان يستلم الرد', 'err');
+    return;
   }
-  mqEncrypt(id.key, body)
-    .then(function (enc) { if (enc) mqSendOrQueue(mqRepliesBase() + '/' + r.id, enc, true, 'reply'); })
-    .catch(function () {});
+  mqSealTo(r.ephPub, body).then(function (s) {
+    if (s && s.env) mqSendOrQueue('dukkani/' + id.id + '/replies3/' + r.id, s.env, true, 'reply');
+  }).catch(function () {});
 }
 
 /* ================= تطبيق الزبون: إرسال الطلب ================= */
@@ -430,6 +432,7 @@ function mqCustomerSendOrder(req) {
     })
   };
   var topic = 'dukkani/' + c.id + '/orders/' + req.id;
+  if (!c.pub) return Promise.resolve(false);
   if (c.pub) {
     return mqSealTo(c.pub, payload).then(function (s) {
       if (!s || !s.env) return false;
@@ -483,11 +486,6 @@ function mqStartCustomerChannel() {
       });
     })();
   });
-  if (c.key) {
-    mqSubscribe(mqCustomerRepliesBase() + '/+', function (payload) {
-      mqDecrypt(c.key, payload).then(applyCustomerReply);
-    });
-  }
 }
 function mqBoot() {
   adoptShopFromUrl();
@@ -561,7 +559,7 @@ function mqPublishCatalogIfChanged(force) {
   if (!force && h === mqCatHash) return;
   mqCatHash = h;
   var items = JSON.parse(json);
-  var body = { v: 1, kind: 'catalog', at: Date.now(), items: items };
+  var body = { v: 1, kind: 'catalog', at: Date.now(), items: items, pub: (db.settings && db.settings.shopPub) || '' };
   mqEncrypt(id.key, body).then(function (enc) {
     if (enc) mqPublish('dukkani/' + id.id + '/catalog', enc, true);
   }).catch(function () {});
@@ -574,6 +572,17 @@ function mqPublishCatalogIfChanged(force) {
 }
 function mqTakeCatalog(msg) {
   if (!msg || msg.kind !== 'catalog' || !msg.items) return;
+  /* v53: انتقال تلقائي — الكتالوج القديم بيجيب المفتاح العام للمحل */
+  try {
+    var cs = customerShop();
+    if (cs && !cs.pub && msg.pub && String(msg.pub).length > 40) {
+      cs.pub = String(msg.pub);
+      saveDB();
+      if (typeof mqStartCustomerChannel === 'function') mqStartCustomerChannel();
+      try { render(); } catch (e) {}
+      toast('اتحدّثت القناة لمفتاح المحل الجديد', 'ok');
+    }
+  } catch (e) {}
   var cur = mqCatalogJSON(), next = JSON.stringify(msg.items);
   if (cur === next) return;
   db.products = msg.items.map(function (a) {
