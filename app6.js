@@ -136,7 +136,7 @@ document.addEventListener('click', function (e) {
   var el = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
   if (!el) return;
   var act = el.dataset.act;
-  var mine = { 'hours-sheet': 1, 'hours-toggle': 1, 'hours-save': 1, 'hours-closed': 1, 'req-archive': 1, 'sound-toggle': 1, 'g-again-one': 1, 'setup-done': 1, 'g-share-cat': 1, 'g-cat': 1 };
+  var mine = { 'hours-sheet': 1, 'hours-toggle': 1, 'hours-save': 1, 'hours-closed': 1, 'req-archive': 1, 'sound-toggle': 1, 'g-again-one': 1, 'setup-done': 1, 'g-share-cat': 1, 'g-cat': 1, 'g-use-code': 1 };
   if (!mine[act]) return;
   e.preventDefault(); e.stopPropagation();
   if (act === 'hours-sheet') hoursSheet();
@@ -146,6 +146,7 @@ document.addEventListener('click', function (e) {
   else if (act === 'req-archive') archiveOldRequests();
   else if (act === 'setup-done') setupDone();
   else if (act === 'g-cat') { guestCat = el.dataset.val || ''; render(); }
+  else if (act === 'g-use-code') useShopCode();
   else if (act === 'g-share-cat') {
     var link = (typeof catalogLink === 'function') ? catalogLink() : '';
     if (!link) { toast('القناة لسه بتتظبط — جرّب بعد لحظة', 'err'); return; }
