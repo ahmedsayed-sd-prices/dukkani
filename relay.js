@@ -191,10 +191,10 @@ function relayMarkDirty(id) {
   pinLogin = function () {
     var v = (document.getElementById('pin1') || {}).value || '';
     _pl();
-    if (adminUnlocked) relayAdminStart(v);
+    if (adminUnlocked) { relayAdminStart(v); adminSessSave(relayTok); }
   };
-  var _la = lockAdmin;
-  lockAdmin = function () {
+  var _la = logoutAdmin;
+  logoutAdmin = function () {
     if (relayTok) { var t = relayTok; relayAdminTick(); setTimeout(function () { if (relayTok === t) relayTok = null; }, 5000); }
     _la();
   };
@@ -217,4 +217,9 @@ function relayTickLoop() {
 setInterval(relayTickLoop, 25000);
 window.addEventListener('online', function () { setTimeout(relayTickLoop, 400); });
 document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') setTimeout(relayTickLoop, 300); });
+/* v46: الجلسة المحفوظة: نرجّع توكن الربط من غير ما نطلب الباسورد */
+(function () {
+  var s = adminSessRead();
+  if (s && s.tok && /^[0-9a-f]{64}$/.test(s.tok)) { relayTok = s.tok; setTimeout(relayAdminTick, 1200); }
+})();
 setTimeout(function () { relayCid(); relayPullCatalog(); relayFlush().then(relayMine); }, 900);
