@@ -160,7 +160,7 @@ function renderUser() {
   h += welcomeHTML();
   h += orderViaNoteHTML();
   var __cs = (typeof customerShop === 'function') ? customerShop() : null;
-  if (__cs && !__cs.pub) {
+  if (__cs && !__cs.pub && __cs.legacy) {
     h += '<p class="close-warn">' + icon('alert') + '<span>القناة اتغيّرت — حدّث التطبيق من جديد عشان طلباتك توصل للمحل على طول.</span></p>';
   }
   var __os = shopOpenState();
