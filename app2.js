@@ -546,14 +546,14 @@ function csvCell(v) {
 }
 
 function exportProductsCSV() {
-  var rows = [['الاسم', 'الوحدة', 'الشراء', 'البيع', 'الجملة', 'الكمية', 'التنبيه', 'الباركود', 'المتغير']];
+  var rows = [['الاسم', 'الوحدة', 'الشراء', 'البيع', 'الجملة', 'الكمية', 'التنبيه', 'الباركود', 'المتغير', 'التصنيف']];
   db.products.forEach(function (p) {
     if (hasVariants(p)) {
       p.variants.forEach(function (v) {
-        rows.push([p.name, p.unit, v.buy, v.sell, '', v.qty, p.min, v.barcode || '', v.name]);
+        rows.push([p.name, p.unit, v.buy, v.sell, '', v.qty, p.min, v.barcode || '', v.name, p.category || '']);
       });
     } else {
-      rows.push([p.name, p.unit, p.buy, p.sell, p.wholesale || '', p.qty, p.min, p.barcode || '', '']);
+      rows.push([p.name, p.unit, p.buy, p.sell, p.wholesale || '', p.qty, p.min, p.barcode || '', '', p.category || '']);
     }
   });
   var csv = '\ufeff' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
@@ -609,16 +609,17 @@ function importProductsCSV(file) {
       var min = parseNum(col(r, ['التنبيه', 'min']));
       var barcode = String(col(r, ['الباركود', 'barcode']) || '').trim();
       var vname = String(col(r, ['المتغير', 'variant']) || '').trim();
+      var category = String(col(r, ['التصنيف', 'category']) || '').trim();
       var p = db.products.filter(function (x) { return normAr(x.name) === normAr(name); })[0];
       if (!p) {
         p = { id: uid('p'), name: name, unit: unit, buy: buy, sell: sell, qty: vname ? 0 : qty,
           min: isNaN(min) ? (db.settings.lowStockDefault || 5) : min, barcode: barcode, wholesale: whole,
-          variants: [], share: false, createdAt: Date.now() };
+          variants: [], share: false, category: category, createdAt: Date.now() };
         db.products.push(p);
         added++;
       } else {
         updated++;
-        if (!vname) { p.qty = qty; p.buy = buy; p.sell = sell; p.wholesale = whole; if (barcode) p.barcode = barcode; }
+        if (!vname) { p.qty = qty; p.buy = buy; p.sell = sell; p.wholesale = whole; if (barcode) p.barcode = barcode; if (category) p.category = category; }
       }
       if (vname) {
         if (!Array.isArray(p.variants)) p.variants = [];
@@ -775,7 +776,13 @@ function viewReports() {
   h += '<div class="rep-tile"><span>على الحساب</span><b class="red">' + money0(st.credit) + '</b></div>';
   h += '<div class="rep-tile"><span>ديون عند الناس</span><b>' + money0(debts) + '</b></div>';
   h += '<div class="rep-tile"><span>أصناف ناقصة</span><b class="amber">' + num(low.length) + '</b></div>';
+  h += '<div class="rep-tile"><span>مصروفات اليوم</span><b class="red">' + money0(st.exp || 0) + '</b></div>';
+  h += '<div class="rep-tile"><span>صافي اليوم</span><b>' + money0(st.net || 0) + '</b></div>';
   h += '</div>';
+  h += '<div class="row-2" style="margin-top:10px">' +
+    '<button class="btn btn-quiet" data-act="expense">' + icon('plus') + 'مصروف جديد</button>' +
+    '<button class="btn btn-quiet" data-act="expenses">' + icon('book') + 'سجل المصروفات</button></div>';
+  h += '<button class="btn btn-quiet btn-block" style="margin-top:8px" data-act="shortages">' + icon('alert') + 'نواقص المخزون وطلب المورد</button>';
 
   h += '<div class="h-sec"><span>حسب طريقة الدفع</span></div>';
   h += '<div class="card list">';
@@ -1000,6 +1007,10 @@ function productFormSheet(id) {
     '<input id="i-name" value="' + esc(p.name) + '" placeholder="مثال: سكر" autocomplete="off" list="dl-goods">' +
     '<span class="hint" id="name-hint"></span>' +
     '<span class="err">اكتب اسم الصنف</span></div>';
+  h += '<div class="field" id="f-cat"><label for="i-cat">التصنيف (اختياري)</label>' +
+    '<input id="i-cat" value="' + esc(p.category || '') + '" placeholder="مثال: مواد غذائية" autocomplete="off" list="dl-cats">' +
+    '<span class="hint">التصنيف بيخليك تفلتر الأصناف بسرعة، وبيوصل للزبون في الكتالوج كمان.</span></div>';
+  h += '<datalist id="dl-cats">' + catsList() + '</datalist>';
   h += '<datalist id="dl-goods">' + (typeof goodsNamesList === 'function' ? goodsNamesList() : '') + '</datalist>';
   h += '<div class="field" id="f-barcode"><label for="i-barcode">الباركود</label>' +
     '<input id="i-barcode" inputmode="numeric" value="' + esc(p.barcode || '') + '" placeholder="امسح الباركود أو اكتبه" autocomplete="off">' +
