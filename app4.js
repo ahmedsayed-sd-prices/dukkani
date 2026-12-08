@@ -396,7 +396,12 @@ function pinVerify(pin) {
 }
 
 /* v40: كلمة سر واحدة، مقفولة. من غيرها لوحة الإدارة ما بتفتحش أبداً. */
-var adminUnlocked = false;
+/* v46: الجلسة بتفضل مفتوحة لحد ما الأدمن يعمل «تسجيل خروج» بنفسه */
+var ADMIN_SESS_KEY = NS + 'admin.session.v1';
+function adminSessRead() { try { var o = JSON.parse(localStorage.getItem(ADMIN_SESS_KEY) || 'null'); return (o && o.on) ? o : null; } catch (e) { return null; } }
+function adminSessSave(tok) { try { localStorage.setItem(ADMIN_SESS_KEY, JSON.stringify({ on: 1, tok: tok || null, t: Date.now() })); } catch (e) {} }
+function adminSessClear() { try { localStorage.removeItem(ADMIN_SESS_KEY); } catch (e) {} }
+var adminUnlocked = !!adminSessRead();
 function adminGate() {
   var h = sheetHead('دخول الإدارة');
   h += '<div class="sheet-body">';
@@ -417,6 +422,7 @@ function pinLogin() {
     return;
   }
   adminUnlocked = true;
+  adminSessSave();
   db.settings.uiMode = 'admin';
   saveDB();
   closeSheet();
@@ -447,8 +453,17 @@ function pinChange() {
   closeSheet();
   toast('اتغيرت كلمة السر', 'ok');
 }
-function lockAdmin() {
+/* تسجيل الخروج الفعلي: القفل بيرجع، والباسورد بيتطلب تاني */
+function logoutAdmin() {
   adminUnlocked = false;
+  adminSessClear();
+  db.settings.uiMode = 'user';
+  saveDB();
+  try { closeSheet(); } catch (e) {}
+  render();
+}
+/* التحويل لواجهة الكتالوج من غير قفل (الجلسة بتفضل مفتوحة) */
+function lockAdmin() {
   db.settings.uiMode = 'user';
   saveDB();
   render();
@@ -460,7 +475,7 @@ document.addEventListener('click', function (e) {
   if (!el) return;
   var act = el.dataset.act, id = el.dataset.id || '';
   var mine = { 'g-add': 1, 'g-plus': 1, 'g-minus': 1, 'g-plus2': 1, 'g-minus2': 1, 'g-cart': 1, 'g-sort': 1, 'g-mine': 1, 'g-again': 1, 'g-empty': 1, 'g-send': 1, 'g-refresh': 1, 'g-copy': 1, 'g-clear': 1, 'g-admin': 1, 'pin-login': 1,
-    'req-ok': 1, 'req-no': 1, 'req-all': 1, 'mode-user': 1, 'mode-admin': 1 };
+    'req-ok': 1, 'req-no': 1, 'req-all': 1, 'mode-user': 1, 'mode-admin': 1, 'logout-admin': 1 };
   if (!mine[act]) return;
   e.preventDefault(); e.stopPropagation();
   if (act === 'g-add' || act === 'g-plus') { setQty(id, (guestCart[id] || 0) + 1); render(); }
@@ -475,13 +490,14 @@ document.addEventListener('click', function (e) {
   else if (act === 'g-refresh') { toast('بنحدّث القائمة…', 'ok'); if (typeof relayPullCatalog === 'function') relayPullCatalog(true); }
   else if (act === 'g-copy') copyMyLink();
   else if (act === 'g-clear') { guestQ = ''; render(); }
-  else if (act === 'g-admin') adminGate();
+  else if (act === 'g-admin') { if (adminUnlocked) { db.settings.uiMode = 'admin'; saveDB(); render(); } else adminGate(); }
+  else if (act === 'logout-admin') { logoutAdmin(); toast('تم تسجيل الخروج', 'ok'); }
   else if (act === 'pin-login') pinLogin();
   else if (act === 'req-ok') setRequestStatus(id, 'accepted');
   else if (act === 'req-no') setRequestStatus(id, 'rejected');
   else if (act === 'req-all') requestsSheet();
   else if (act === 'mode-user') { closeSheet(); lockAdmin(); }
-  else if (act === 'mode-admin') { closeSheet(); adminGate(); }
+  else if (act === 'mode-admin') { closeSheet(); if (adminUnlocked) { db.settings.uiMode = 'admin'; saveDB(); render(); } else adminGate(); }
 }, true);
 
 document.addEventListener('input', function (e) {
@@ -569,6 +585,8 @@ function adminPrefsHTML() {
     '<span class="grow"><span class="t">افتح التطبيق على</span><span class="s">' +
     (mode === 'admin' ? 'لوحة الإدارة على طول' : 'واجهة المستخدم (الكتالوج)') + '</span></span>' +
     '<span class="end"><span class="pill">' + (mode === 'admin' ? 'الإدارة' : 'المستخدم') + '</span></span></button>';
+  h += '<button class="list-row" data-act="logout-admin"><span class="thumb red">' + icon('x') + '</span>' +
+    '<span class="grow"><span class="t">تسجيل خروج</span><span class="s">بيقفل لوحة الإدارة، والدخول بعدها بالكلمة</span></span></button>';
   h += '<button class="list-row" data-act="pin-change-sheet"><span class="thumb">' + icon('check') + '</span>' +
     '<span class="grow"><span class="t">تغيير كلمة السر</span><span class="s">بتطلب الكلمة الحالية قبل التغيير</span></span>' +
     '<svg class="chev"><use href="#i-chev"/></svg></button>';
@@ -589,7 +607,7 @@ function applyFontScale() {
   var fs = db.settings.fontScale || 'normal';
   document.documentElement.style.fontSize = fs === 'big' ? '18px' : (fs === 'small' ? '14.5px' : '16px');
 }
-function togglePrefMode() { if (uiMode() === 'admin') { lockAdmin(); toast('رجعنا للكتالوج — اللوحة اتقفلت', 'ok'); } else { adminGate(); } }
+function togglePrefMode() { if (uiMode() === 'admin') { lockAdmin(); toast('رجعنا للكتالوج — الجلسة لسه مفتوحة', 'ok'); } else { adminGate(); } }
 function cycleFontScale() {
   var order = ['small', 'normal', 'big'];
   var cur = db.settings.fontScale || 'normal';
@@ -929,3 +947,46 @@ document.addEventListener('click', function (e) {
 /* v41: حالة الاتصال */
 window.addEventListener('online', function () { var e = document.getElementById('netbar'); if (e) e.hidden = true; });
 window.addEventListener('offline', function () { var e = document.getElementById('netbar'); if (e) e.hidden = false; });
+
+/* ---------- v46: تزامن التابات: أي تغيير في تاب بيظهر في التابات التانية من غير ريفريش ---------- */
+(function () {
+  var timer = null, tries = 0;
+  function busy() {
+    var a = document.activeElement;
+    if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return true;
+    try { if (sheetIsOpen()) return true; } catch (e) {}
+    return false;
+  }
+  function apply() {
+    timer = null;
+    if (busy() && tries++ < 40) { timer = setTimeout(apply, 1500); return; }
+    tries = 0;
+    var raw = null, nd = null;
+    try { raw = localStorage.getItem(KEY); nd = raw ? normalize(JSON.parse(raw)) : null; } catch (e) { nd = null; }
+    if (!nd) return;
+    var mode = db && db.settings ? db.settings.uiMode : 'user';
+    db = nd;
+    db.settings.uiMode = mode;
+    try { clearCaches(); } catch (e) {}
+    try { applyFontScale(); } catch (e) {}
+    render();
+  }
+  window.addEventListener('storage', function (e) {
+    if (e.key === KEY && adminUnlocked) {
+      if (!timer) timer = setTimeout(apply, 250);
+    } else if (e.key === ADMIN_SESS_KEY) {
+      var s = adminSessRead();
+      if (!s && adminUnlocked) {
+        adminUnlocked = false;
+        try { if (typeof relayTok !== 'undefined') relayTok = null; } catch (x) {}
+        try { closeSheet(); } catch (x) {}
+        render();
+      } else if (s && !adminUnlocked) {
+        adminUnlocked = true;
+        try { if (s.tok && typeof relayTok !== 'undefined') relayTok = s.tok; } catch (x) {}
+        var raw = null; try { raw = localStorage.getItem(KEY); if (raw) db = normalize(JSON.parse(raw)); } catch (x) {}
+        render();
+      }
+    }
+  });
+})();
