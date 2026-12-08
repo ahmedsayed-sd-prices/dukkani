@@ -163,6 +163,7 @@ function renderUser() {
 }
 function render() {
   if (!window.__abTick) { window.__abTick = 1; autoBackupTick(); }
+  if (typeof mqPublishCatalogIfChanged === 'function') { try { mqPublishCatalogIfChanged(); } catch (e) {} }
   if (uiMode() === 'user') { document.body.classList.remove('locked'); renderUser(); return; }
   if (!adminUnlocked) { renderLock(); return; }
   document.body.classList.remove('user-mode');
@@ -175,6 +176,18 @@ function renderLock() {
   var main = document.getElementById('main');
   document.body.classList.remove('user-mode');
   document.body.classList.add('locked');
+  if (typeof shopIsCustomerDevice === 'function' && shopIsCustomerDevice()) {
+    main.innerHTML = '<div class="lock-wrap"><div class="lock-card">' +
+      '<div class="lock-ico">' + icon('alert') + '</div>' +
+      '<h2>الجهاز ده مش جهاز المحل</h2>' +
+      '<p class="muted">لوحة الإدارة بتفتح من جهاز المحل. لو ده جهاز المحل، اكتب كود الاستعادة.</p>' +
+      '<input id="pin-lock" class="lock-in" dir="ltr" autocomplete="off" placeholder="كود الاستعادة 12 حرف">' +
+      '<div class="lock-err" id="lock-err"></div>' +
+      '<button class="btn btn-primary btn-block" data-act="device-recover">استخدم الكود</button>' +
+      '<button class="btn btn-quiet btn-block" data-act="lock-user">رجوع للكتالوج</button>' +
+      '</div></div>';
+    return;
+  }
   var has = !!((db.settings && db.settings.adminPin) || '');
   var h = '<div class="lock-wrap"><div class="lock-card">' +
     '<div class="lock-ico">' + icon('gear') + '</div>' +
@@ -198,6 +211,7 @@ function lockGo() {
     if (String(pin).length < 4) { if (err) err.textContent = 'كلمة السر 4 أرقام على الأقل'; return; }
     if (pin !== pin2) { if (err) err.textContent = 'التأكيد ما طابق — اكتب نفس الكلمة تاني'; return; }
     pinSet(pin);
+    if (typeof deviceRegister === 'function') deviceRegister();
     db.settings.uiMode = 'admin';
     saveDB();
     adminUnlocked = true;
@@ -233,8 +247,14 @@ function guestSubmit() {
     items: (req.items || []).map(function (i) { return { id: i.id, qty: i.qty }; })
   };
   audit('guest-order', 'طلب من ' + g.name + ' · ' + money0(guestTotal()));
+  var viaMq = (typeof customerShop === 'function') && !!customerShop() && typeof mqCustomerSendOrder === 'function';
+  req.via = viaMq ? 'mqtt' : 'wa';
   saveDB();
-  deliverOrderWA(req);
+  if (viaMq) {
+    mqCustomerSendOrder(req).then(function () { try { render(); } catch (e) {} });
+  } else {
+    deliverOrderWA(req);
+  }
   guestCart = {};
   guestNote = '';
   render();
@@ -276,10 +296,19 @@ function guestCartSheet() {
 }
 
 function orderSentSheet(req) {
-  var h = sheetHead('تم إرسال طلبك');
+  var viaMq = req && req.via === 'mqtt';
+  var h = sheetHead(viaMq ? 'طلبك وصل المحل' : 'تم إرسال طلبك');
   h += '<div class="sheet-body">';
-  h += '<p class="muted" style="text-align:center;font-size:13.5px;line-height:1.7">' +
-    'لو واتساب اتفتح عندك، اضغط إرسال في المحادثة.<br>لو ما اتفتحش، نزّلنا صورة الطلب — ابعتها للمحل.</p>';
+  if (viaMq) {
+    var qn = (typeof mq !== 'undefined' && mq.ready) ? 0 : 1;
+    h += '<p class="muted" style="text-align:center;font-size:13.5px;line-height:1.7">' +
+      (qn ? 'النت مقفول دلوقتي — طلبك محفوظ وهيروح للمحل أول ما النت يرجع.'
+          : 'طلبك اتبعت للمحل على طول. أول ما يرد، الرد هيظهر لك في «طلباتي».') +
+      '<br>لو حبيت، ابعته كمان على واتساب كاحتياطي.</p>';
+  } else {
+    h += '<p class="muted" style="text-align:center;font-size:13.5px;line-height:1.7">' +
+      'لو واتساب اتفتح عندك، اضغط إرسال في المحادثة.<br>لو ما اتفتحش، نزّلنا صورة الطلب — ابعتها للمحل.</p>';
+  }
   h += '<div class="card list">';
   (req.items || []).forEach(function (it) {
     h += '<div class="list-row"><span class="grow"><span class="t">' + esc(it.name) + '</span>' +
@@ -288,7 +317,7 @@ function orderSentSheet(req) {
   });
   h += '</div>';
   h += '<div class="calc-line"><span>الإجمالي</span><b>' + money0(req.total) + '</b></div>';
-  h += '<button class="btn btn-primary btn-block" data-act="g-resend" data-id="' + req.id + '">' + icon('wa') + 'إرسال تاني على واتساب</button>';
+  h += '<button class="btn ' + (viaMq ? 'btn-quiet' : 'btn-primary') + ' btn-block" data-act="g-resend" data-id="' + req.id + '">' + icon('wa') + (viaMq ? 'إرسال على واتساب كاحتياطي' : 'إرسال تاني على واتساب') + '</button>';
   h += '<button class="btn btn-quiet btn-block" data-act="g-save-img" data-id="' + req.id + '">' + icon('download') + 'احتفظ بصورة الطلب</button>';
   h += '<button class="btn btn-block" data-act="close-sheet">طلب جديد</button>';
   h += '</div>';
@@ -326,9 +355,11 @@ function requestsSectionHTML() {
   return h;
 }
 function setRequestStatus(id, st) {
-  (db.requests || []).forEach(function (r) { if (r.id === id) r.status = st; });
+  var hit = null;
+  (db.requests || []).forEach(function (r) { if (r.id === id) { r.status = st; hit = r; } });
   audit('request-' + st, id);
   saveDB(); render();
+  if (hit && typeof mqSendReply === 'function') mqSendReply(hit);
   toast(st === 'accepted' ? 'تم قبول الطلب' : 'تم رفض الطلب', 'ok');
 }
 
@@ -414,6 +445,7 @@ function pinHash(v) {
   return 'h' + (h >>> 0).toString(16);
 }
 function adminGate() {
+  if (typeof shopIsCustomerDevice === 'function' && shopIsCustomerDevice()) { mqDeviceBlockedSheet(); return; }
   var pin = db.settings.adminPin;
   var h = sheetHead(pin ? 'دخول الإدارة' : 'إعداد كلمة سر الإدارة');
   h += '<div class="sheet-body">';
@@ -435,6 +467,7 @@ function pinSetup() {
   if (String(a).length < 4) { toast('كلمة السر 4 أرقام على الأقل', 'err'); return; }
   if (a !== b) { toast('التأكيد ما طابق', 'err'); return; }
   pinSet(a);
+  if (typeof deviceRegister === 'function') deviceRegister();
   adminUnlocked = true;
   setUiMode('admin');
   closeSheet();
@@ -485,7 +518,8 @@ document.addEventListener('click', function (e) {
     'g-my-orders': 1, 'g-ask-item': 1, 'quick-prices': 1, 'qp-save': 1, 'reply-q': 1, 'req-q-clear': 1, 'req-csv': 1,
     'autobak-info': 1, 'autobak-restore': 1, 'autobak-do': 1,
     'lock-go': 1, 'lock-user': 1, 'pin-change-sheet': 1, 'pin-change': 1, 'lock-now': 1,
-    'paste-order': 1, 'paste-read': 1, 'paste-save': 1 };
+    'paste-order': 1, 'paste-read': 1, 'paste-save': 1,
+    'shop-identity': 1, 'copy-shop-code': 1, 'copy-catalog-link': 1, 'device-recover': 1, 'mq-reconnect': 1 };
   if (!mine[act]) return;
   e.preventDefault(); e.stopPropagation();
   if (act === 'g-add') {
@@ -529,6 +563,11 @@ document.addEventListener('click', function (e) {
     var sq = (db.requests || []).filter(function (r) { return r.id === id; })[0];
     if (sq) orderBlob(sq).then(function (b) { if (b) { saveBlobAs(b, 'order-' + sq.id + '.png'); toast('حفظنا صورة الطلب', 'ok'); } });
   }
+  else if (act === 'shop-identity') mqIdentitySheet();
+  else if (act === 'copy-shop-code') copyShopCode();
+  else if (act === 'copy-catalog-link') copyCatalogLink();
+  else if (act === 'device-recover') deviceRecoverFromSheet();
+  else if (act === 'mq-reconnect') { mqConnect(); toast('بنحاول نتصل بالقناة', 'ok'); }
   else if (act === 'lock-go') lockGo();
   else if (act === 'lock-user') { setUiMode('user'); }
   else if (act === 'pin-change-sheet') pinChangeSheet();
@@ -742,6 +781,13 @@ function adminPrefsHTML() {
   h += '<button class="list-row" data-act="autobak-restore"><span class="thumb">' + icon('upload') + '</span>' +
     '<span class="grow"><span class="t">استعادة النسخة التلقائية</span><span class="s">ترجّع بيانات آخر نسخة تلقائية</span></span>' +
     '<svg class="chev"><use href="#i-chev"/></svg></button>';
+  if (typeof mqStatusRowHTML === 'function') {
+    h += '<button class="list-row" data-act="shop-identity"><span class="thumb">' + icon('wa') + '</span>' +
+      '<span class="grow"><span class="t">قناة الطلبات المباشرة</span><span class="s">' +
+      (typeof shopIdentity === 'function' && shopIdentity() ? 'كود المحل والرابط والاتصال' : 'لسه ما اتسجلش') +
+      '</span></span><span class="end"><span class="pill ' + (typeof mqState === 'function' && mqState() === 'on' ? 'ok' : 'low') + '">' +
+      (typeof mqStateText === 'function' ? mqStateText() : '') + '</span></span></button>';
+  }
   h += '<button class="list-row" data-act="pin-change-sheet"><span class="thumb">' + icon('gear') + '</span>' +
     '<span class="grow"><span class="t">تغيير كلمة سر الإدارة</span><span class="s">الكلمة مطلوبة كل مرة تفتح لوحة الإدارة</span></span>' +
     '<svg class="chev"><use href="#i-chev"/></svg></button>';
@@ -782,8 +828,10 @@ function requestReplySheet(id) {
 }
 function saveRequestReply(id) {
   var v = (document.getElementById('i-reply') || {}).value || '';
-  (db.requests || []).forEach(function (r) { if (r.id === id) r.reply = v; });
+  var hit = null;
+  (db.requests || []).forEach(function (r) { if (r.id === id) { r.reply = v; hit = r; } });
   saveDB(); closeSheet(); render();
+  if (hit && typeof mqSendReply === 'function') mqSendReply(hit);
   toast('اتحفظ الرد', 'ok');
 }
 
