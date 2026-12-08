@@ -119,19 +119,22 @@ function viewDebts() {
 
   h += '<div class="balance-card"><div class="lbl">إجمالي اللي عند الناس</div>' +
     '<div class="big">' + money0(total) + '</div>' +
-    '<div class="sub">' + debtors.length + ' عميل عليه دين · ' + pendingOrders().length + ' طلب معلّق</div></div>';
+    '<div class="sub">' + debtors.length + ' عميل عليه دين · ' + (pendingOrders().length + (db.requests || []).filter(function (r) { return r.status === 'new'; }).length) + ' طلب معلّق</div></div>';
 
   h += '<button class="btn btn-quiet btn-block" style="margin-top:10px" data-act="print-debts">' + icon('print') + 'كشف الديون</button>';
 
   h += '<div class="seg" style="margin-top:14px">' +
     '<button data-act="debt-tab" data-val="debts" aria-pressed="' + (ui.debtTab === 'debts') + '">العملاء</button>' +
-    '<button data-act="debt-tab" data-val="orders" aria-pressed="' + (ui.debtTab === 'orders') + '">الطلبات' + (pendingOrders().length ? ' (' + pendingOrders().length + ')' : '') + '</button>' +
+    '<button data-act="debt-tab" data-val="orders" aria-pressed="' + (ui.debtTab === 'orders') + '">الطلبات' + ((pendingOrders().length + (db.requests || []).filter(function (r) { return r.status === 'new'; }).length) ? ' (' + (pendingOrders().length + (db.requests || []).filter(function (r) { return r.status === 'new'; }).length) + ')' : '') + '</button>' +
     '</div>';
 
   if (ui.debtTab === 'orders') {
+    var rqh = (typeof requestsSectionHTML === 'function') ? requestsSectionHTML(true) : '';
+    if (rqh) h += '<section class="req-window" id="req-window">' + rqh + '</section>';
     if (!orders.length) {
-      h += '<div class="card empty">' + icon('flame') + 'ما في طلبات. سجّل طلب الغاز من زر «طلب جديد».</div>';
+      if (!rqh) h += '<div class="card empty">' + icon('cart') + 'ما في طلبات بعد. طلبات الزباين من التطبيق بتظهر هنا، وتقدر تسجّل طلب بنفسك من زر «طلب جديد».</div>';
     } else {
+      if (rqh) h += '<div class="h-sec"><span>طلبات مسجّلة يدوياً</span></div>';
       h += '<div class="card list">';
       orders.forEach(function (o) {
         var p = productById(o.productId);
@@ -1231,4 +1234,4 @@ function paymentSheet(customerId) {
     '<button class="btn btn-primary btn-block" data-act="save-payment" data-id="' + c.id + '">' + icon('check') + 'سجّل السداد</button>' +
     '<button class="btn btn-block" data-act="close-sheet">إلغاء</button></div>';
   openSheet(h, { window: true });
-}
+                                 }
