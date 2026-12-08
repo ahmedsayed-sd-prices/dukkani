@@ -260,6 +260,12 @@ function reorder(id) {
 }
 
 /* ---------- قسم طلبات العملاء في لوحة الإدارة ---------- */
+function reqContactHTML(r) {
+  var t = [];
+  if (r.phone) t.push('<span dir="ltr">' + esc(r.phone) + '</span>');
+  if (r.note) t.push(esc(r.note));
+  return t.length ? '<span class="s">' + t.join(' · ') + '</span>' : '';
+}
 function requestsSectionHTML() {
   var list = (db.requests || []).slice().sort(function (a, b) { return b.ts - a.ts; });
   var fresh = list.filter(function (r) { return r.status === 'new'; });
@@ -271,7 +277,7 @@ function requestsSectionHTML() {
     var names = r.items.map(function (i) { return i.name + ' ×' + num(i.qty); }).join('، ');
     h += '<div class="list-row"><span class="thumb' + (r.status === 'new' ? ' amber' : '') + '">' + icon('user') + '</span>' +
       '<span class="grow"><span class="t">' + esc(r.name) + '</span>' +
-      '<span class="s">' + esc(names) + ' · ' + arTime(r.ts) + '</span></span>' +
+      '<span class="s">' + esc(names) + ' · ' + arTime(r.ts) + '</span>' + reqContactHTML(r) + '</span>' +
       '<span class="end"><span class="amt">' + money0(r.total) + '</span>' +
       (r.status === 'new'
         ? '<span class="req-acts"><button class="mini ok" data-act="req-ok" data-id="' + r.id + '">قبول</button>' +
@@ -480,7 +486,7 @@ function requestsSheet() {
   list.forEach(function (r) {
     var names = r.items.map(function (i) { return i.name + ' ×' + num(i.qty); }).join('، ');
     h += '<div class="list-row"><span class="grow"><span class="t">' + esc(r.name) + '</span>' +
-      '<span class="s">' + esc(names) + ' · ' + arDateShort(r.ts) + ' ' + arTime(r.ts) + '</span></span>' +
+      '<span class="s">' + esc(names) + ' · ' + arDateShort(r.ts) + ' ' + arTime(r.ts) + '</span>' + reqContactHTML(r) + '</span>' +
       '<span class="end"><span class="amt">' + money0(r.total) + '</span>' +
       '<span class="pill ' + (r.status === 'accepted' ? 'ok' : (r.status === 'rejected' ? 'low' : '')) + '">' +
       (r.status === 'new' ? 'جديد' : (r.status === 'accepted' ? 'مقبول' : 'مرفوض')) + '</span></span></div>';
