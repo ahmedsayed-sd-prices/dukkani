@@ -499,6 +499,18 @@ function stockHTML(size) {
   return h + '</div>';
 }
 
+/* v56: رسم باركود الملصقات — المكتبة بتتحمل عند الطلب بس (مش مع كل فتحة للتطبيق) */
+function drawLabelBarcodes(root) {
+  if (typeof JsBarcode === 'undefined') return;
+  var svgs = root.querySelectorAll('svg[data-code]');
+  for (var i = 0; i < svgs.length; i++) {
+    try {
+      JsBarcode(svgs[i], svgs[i].getAttribute('data-code'),
+        { format: 'CODE128', displayValue: false, height: 34, width: 1.4, margin: 2 });
+    } catch (e) {}
+  }
+}
+
 function doPrint(kind, id, size) {
   var html = '';
   if (kind === 'receipt') html = receiptHTML(id, size);
@@ -511,12 +523,9 @@ function doPrint(kind, id, size) {
   var root = document.getElementById('print-root');
   root.innerHTML = html;
   if (kind === 'labels') {
-    var svgs = root.querySelectorAll('svg[data-code]');
-    for (var __i = 0; __i < svgs.length; __i++) {
-      try {
-        JsBarcode(svgs[__i], svgs[__i].getAttribute('data-code'),
-          { format: 'CODE128', displayValue: false, height: 34, width: 1.4, margin: 2 });
-      } catch (e) {}
+    drawLabelBarcodes(root);
+    if (typeof JsBarcode === 'undefined') {
+      loadLib('barcode.js', function () { drawLabelBarcodes(root); });
     }
   }
   var st = document.getElementById('page-size');
@@ -643,6 +652,10 @@ document.addEventListener('click', function (e) {
     case 'filter': ui.filter = val; render(); break;
     case 'cat': ui.cat = val; render(); break;
     case 'cat-sell': ui.catSell = val; render(); break;
+    case 'shop-create': {
+      if (typeof deviceRegister === 'function') { deviceRegister(); closeSheet(); render(); toast('اتعملت هوية المحل', 'ok'); }
+      break;
+    }
     case 'expense': expenseSheet(id); break;
     case 'expenses': expensesSheet(); break;
     case 'del-expense': delExpense(id); break;
