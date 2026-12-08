@@ -69,7 +69,15 @@ function adoptShopFromUrl() {
     var q = new URLSearchParams(location.search || '');
     var s = q.get('s'), k = q.get('k') || '', p = q.get('p') || '';
     if (!s || (!k && !p)) return;
-    if (db.settings.shopDevice) return; /* جهاز المحل ما بيتبدّلش */
+    if (db.settings.shopDevice) {
+      /* جهاز لسه ما بدأش (ما فيش كلمة سر ولا أصناف) — لو فتح رابط محل يبقى زبون */
+      var freshDev = !db.settings.adminPin && !(db.products || []).length && !(db.sales || []).length;
+      if (!freshDev) return;
+      db.settings.shopDevice = null;
+      db.settings.shopCode = ''; db.settings.shopId = ''; db.settings.shopKey = '';
+      db.settings.shopPub = ''; db.settings.shopPriv = '';
+      db.settings.setupDone = false;
+    }
     var cur = db.settings.customerShop;
     if (cur && cur.id === s && cur.key === k && (cur.pub || '') === p) return;
     db.settings.customerShop = { id: s, key: k, pub: p, at: Date.now() };
@@ -490,8 +498,12 @@ function mqStartCustomerChannel() {
 function mqBoot() {
   adoptShopFromUrl();
   if (!mqCryptoOK()) return;
-  if (shopIsDevice()) { deviceRegister(); mqStartShopChannel(); }
-  else if (customerShop()) { mqStartCustomerChannel(); }
+  if (customerShop() && !shopIsDevice()) { mqStartCustomerChannel(); }
+  else {
+    /* v54: أول ما التطبيق يفتح = محل جديد بكوده ومفتاحه، من غير أي خطوة يدوية */
+    deviceRegister();
+    mqStartShopChannel();
+  }
   setInterval(function () { mqFlushOutbox(); }, 20000);
 }
 
@@ -514,11 +526,8 @@ function mqIdentitySheet() {
     h += '<div class="field"><label>كود استعادة جهاز المحل (12 حرف)</label>' +
       '<div class="code-box" id="shop-code">' + esc(id.code) + '</div></div>';
     h += '<button class="btn btn-quiet btn-block" data-act="copy-shop-code">' + icon('copy') + 'نسخ الكود</button>';
-    h += '<div class="field"><label>رابط كتالوج الزباين</label>' +
-      '<div class="code-box small" dir="ltr">' + esc(catalogLink()) + '</div></div>';
-    h += '<button class="btn btn-quiet btn-block" data-act="copy-catalog-link">' + icon('share') + 'نسخ الرابط</button>';
     h += '<p class="muted" style="font-size:12px;text-align:center;line-height:1.7">' +
-      'الزبون يفتح الرابط ده مرة واحدة، وبعدها طلباته توصل هنا على طول بدون واتساب.<br>' +
+      'رابط الكتالوج بقى في واجهة الكتالوج نفسها — زر «شارك الكتالوج مع زبون». الزبون يفتحه مرة واحدة وبعدها طلباته توصل هنا على طول.<br>' +
       (db.settings.shopPub
         ? 'الرابط فيه المفتاح العام للمحل بس — الطلبات والردود مشفّرة بمفتاح المحل الخاص، فحد معاه الرابط ما يقدرش يقراها.'
         : 'الكود والرابط سرّ المحل — اللي معاه الرابط يقدر يقرا رسائل القناة.') +
