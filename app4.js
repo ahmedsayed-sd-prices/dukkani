@@ -32,6 +32,22 @@ function welcomeHTML() {
 
 /* ---------- سلة الزائر ---------- */
 var guestCart = {};
+/* v51: سلة الزائر بتتحفظ على الجهاز — لو قفل التطبيق ورجع يلاقي اختياره */
+var GUEST_CART_KEY = 'dukkani.guestcart.v1';
+function gcSave() {
+  try { localStorage.setItem(GUEST_CART_KEY, JSON.stringify(guestCart || {})); } catch (e) {}
+}
+function gcLoad() {
+  try {
+    var raw = localStorage.getItem(GUEST_CART_KEY);
+    if (!raw) return;
+    var o = JSON.parse(raw) || {};
+    for (var k in o) {
+      var p = productById(k);
+      if (p && Number(o[k]) > 0) guestCart[k] = Math.min(999, Math.round(Number(o[k])));
+    }
+  } catch (e) {}
+}
 function guestCount() { var n = 0; for (var k in guestCart) n += guestCart[k]; return n; }
 function guestTotal() {
   var t = 0;
@@ -127,12 +143,17 @@ function userBarHTML() {
     '<button class="btn btn-primary" data-act="g-review">' + icon('check') + 'متابعة الطلب · ' + num(n) + '</button></div>';
 }
 function renderUser() {
+  if (!window.__gcLoaded) { window.__gcLoaded = 1; gcLoad(); }
   var main = document.getElementById('main');
   var h = '';
   h += '<div class="guest-top"><span class="gt-name">' + esc(db.shop.name || '') + '</span>' +
     '<button class="admin-link" data-act="g-admin" aria-label="دخول الإدارة">' + icon('gear') + 'الأدمن</button></div>';
   h += welcomeHTML();
-  h += '<p class="wa-note"><i class="wa-ico">' + icon('wa') + '</i>الطلب بيوصل للمحل على واتساب</p>';
+  h += orderViaNoteHTML();
+  var __os = shopOpenState();
+  if (__os.known) {
+    h += '<p class="open-line ' + (__os.open ? 'ok' : 'off') + '">' + icon(__os.open ? 'check' : 'clock') + '<span>' + esc(__os.label) + '</span></p>';
+  }
   var __lu = (db.settings && db.settings.pricesUpdatedAt) || 0;
   if (__lu) h += '<p class="price-upd">آخر تحديث للأسعار: ' + arDateShort(__lu) + '</p>';
   var __pend = (db.requests || []).filter(function (r) { return (Date.now() - r.ts) < 86400000; }).slice(-1)[0];
@@ -162,6 +183,7 @@ function renderUser() {
   if (window.__syncToTop) window.__syncToTop();
 }
 function render() {
+  try { updateReqBadge(); } catch (e) {}
   if (!window.__abTick) { window.__abTick = 1; autoBackupTick(); }
   if (typeof mqPublishCatalogIfChanged === 'function') { try { mqPublishCatalogIfChanged(); } catch (e) {} }
   if (uiMode() === 'user') { document.body.classList.remove('locked'); renderUser(); return; }
@@ -256,6 +278,7 @@ function guestSubmit() {
     deliverOrderWA(req);
   }
   guestCart = {};
+  gcSave();
   guestNote = '';
   render();
   orderSentSheet(req);
@@ -276,6 +299,7 @@ function guestCartSheet() {
         '<span class="s">' + (it.service ? 'خدمة' : num(it.qty) + ' ' + esc(it.unit || '') + ' × ' + num(it.sell)) + '</span></span>' +
         '<span class="end"><span class="amt">' + money0(it.sell * it.qty) + '</span>' +
         '<span class="qty-ctl"><button class="qbtn" data-act="g-sub" data-id="' + it.id + '">−</button>' +
+        '<input class="qty-in" type="text" inputmode="numeric" maxlength="3" value="' + Number(it.qty) + '" data-input="g-qty" data-id="' + it.id + '" aria-label="الكمية">' +
         '<button class="qbtn" data-act="g-add" data-id="' + it.id + '">+</button></span></span></div>';
     });
     h += '</div>';
@@ -284,10 +308,23 @@ function guestCartSheet() {
     h += '<div class="field"><label for="i-gnote">ملاحظة للمحل (اختياري)</label>' +
       '<textarea id="i-gnote" rows="2" placeholder="مثال: التوصيل بعد العصر">' + esc(guestNote) + '</textarea></div>';
     var __pu = (db.settings && db.settings.pricesUpdatedAt) || 0;
-    h += '<p class="muted" style="font-size:12.5px;text-align:center;line-height:1.7">' +
-      'بالضغط على «أرسل» بيتبعت طلبك للمحل على واتساب (صورة + نص).' +
-      (__pu ? '<br>الأسعار محدّثة ' + arDateShort(__pu) : '') + '</p>';
-    h += '<button class="btn btn-primary btn-block" data-act="g-send">' + icon('wa') + 'أرسل الطلب على واتساب</button>';
+    var __via = orderViaState();
+    if (__via === 'wa') {
+      h += '<p class="muted" style="font-size:12.5px;text-align:center;line-height:1.7">' +
+        'بالضغط على «أرسل» بيتبعت طلبك للمحل على واتساب (صورة + نص).' +
+        (__pu ? '<br>الأسعار محدّثة ' + arDateShort(__pu) : '') + '</p>';
+      h += '<button class="btn btn-primary btn-block" data-act="g-send">' + icon('wa') + 'أرسل الطلب على واتساب</button>';
+    } else {
+      var __os2 = shopOpenState();
+      if (__os2.known && !__os2.open) {
+        h += '<p class="close-warn">' + icon('clock') + '<span>المحل ' + esc(__os2.label) + ' — طلبك بيتسجل وهيتشاف أول ما يفتح.</span></p>';
+      }
+      h += '<p class="muted" style="font-size:12.5px;text-align:center;line-height:1.7">' +
+        (__via === 'direct' ? 'طلبك بيروح للمحل جوه التطبيق على طول — ما بتحتاج تبعته على واتساب.'
+          : 'النت واقف دلوقتي — طلبك بيتحفظ على جهازك وبيتبعت لوحده أول ما يرجع.') +
+        (__pu ? '<br>الأسعار محدّثة ' + arDateShort(__pu) : '') + '</p>';
+      h += '<button class="btn btn-primary btn-block" data-act="g-send">' + icon('check') + 'أرسل الطلب للمحل</button>';
+    }
     h += '<a class="btn btn-quiet btn-block" href="tel:' + esc((db.shop && db.shop.phone) || '') + '">' + icon('phone') + 'اتصل بالمحل</a>';
     h += '<button class="btn btn-quiet btn-block" data-act="g-empty">تفريغ السلة</button>';
   }
@@ -344,12 +381,12 @@ function requestsSectionHTML() {
           '<button class="mini no" data-act="req-no" data-id="' + r.id + '">رفض</button>' +
           '<button class="mini" data-act="req-reply" data-id="' + r.id + '">رد</button>' +
           '<button class="mini ok" data-act="req-invoice" data-id="' + r.id + '">فاتورة</button></span>'
-        : '<span class="req-acts"><span class="pill ' + (r.status === 'accepted' ? 'ok' : 'low') + '">' +
-          (r.status === 'accepted' ? 'مقبول' : 'مرفوض') + '</span>' +
+        : '<span class="req-acts"><span class="pill ' + ((r.status === 'accepted' || r.status === 'delivered') ? 'ok' : 'low') + '">' +
+          (r.status === 'accepted' ? 'مقبول' : (r.status === 'delivered' ? 'مُسلَّم' : 'مرفوض')) + '</span>' +
           '<button class="mini" data-act="req-reply" data-id="' + r.id + '">رد</button>' +
           '<button class="mini ok" data-act="req-invoice" data-id="' + r.id + '">فاتورة</button></span>') +
       '</span></div>' +
-      (r.reply ? '<div class="req-reply">الرد: ' + esc(r.reply) + '</div>' : '');
+      requestShortHTML(r) + (r.reply ? '<div class="req-reply">الرد: ' + esc(r.reply) + '</div>' : '');
   });
   h += '</div>';
   return h;
@@ -524,12 +561,14 @@ document.addEventListener('click', function (e) {
   e.preventDefault(); e.stopPropagation();
   if (act === 'g-add') {
     guestCart[id] = (guestCart[id] || 0) + 1;
+    gcSave();
     if (sheetIsOpen()) guestCartSheet(); else render();
   }
   else if (act === 'g-sub') {
     if (guestCart[id]) {
       guestCart[id] -= 1;
       if (guestCart[id] <= 0) delete guestCart[id];
+      gcSave();
     }
     if (sheetIsOpen()) guestCartSheet(); else render();
   }
@@ -549,6 +588,7 @@ document.addEventListener('click', function (e) {
         var pp = productById(i.id);
         if (pp) guestCart[i.id] = Number(i.qty) || 1;
       });
+      gcSave();
       if (Object.keys(guestCart).length) guestCartSheet();
       else toast('الأصناف مش موجودة دلوقتي', 'err');
     }
@@ -601,7 +641,7 @@ document.addEventListener('click', function (e) {
   }
   else if (act === 'autobak-restore') autoBackupRestoreSheet();
   else if (act === 'autobak-do') autoBackupRestore();
-  else if (act === 'g-empty') { guestCart = {}; closeSheet(); render(); toast('فرّغنا السلة', 'ok'); }
+  else if (act === 'g-empty') { guestCart = {}; gcSave(); closeSheet(); render(); toast('فرّغنا السلة', 'ok'); }
   else if (act === 'g-send') guestSubmit();
   else if (act === 'g-clear') { guestQ = ''; render(); }
   else if (act === 'g-admin') adminGate();
@@ -637,6 +677,28 @@ document.addEventListener('click', function (e) {
 }, true);
 
 document.addEventListener('input', function (e) {
+  if (e.target && e.target.dataset && e.target.dataset.input === 'g-qty') {
+    var qid = e.target.dataset.id || '';
+    var qraw = String(e.target.value || '').replace(/[^0-9]/g, '');
+    var qv = qraw ? Math.min(999, Math.round(Number(qraw))) : 0;
+    clearTimeout(window.__gq2T);
+    window.__gq2T = setTimeout(function () {
+      if (!qid) return;
+      if (!qv) { delete guestCart[qid]; gcSave(); guestCartSheet(); return; }
+      guestCart[qid] = qv;
+      gcSave();
+      var pp = productById(qid);
+      var inp = document.querySelector('.qty-in[data-id="' + qid + '"]');
+      var box = inp && inp.closest ? inp.closest('.list-row') : null;
+      var am = box ? box.querySelector('.amt') : null;
+      if (pp && am) am.textContent = money0((Number(pp.sell) || 0) * qv);
+      var sl = box ? box.querySelector('.s') : null;
+      if (pp && sl) sl.textContent = isService(pp) ? 'خدمة' : (num(qv) + ' ' + (pp.unit || '') + ' × ' + num(pp.sell));
+      var cl = document.querySelector('.calc-line b');
+      if (cl) cl.textContent = money0(guestTotal());
+    }, 340);
+    return;
+  }
   if (e.target && e.target.id === 'i-gnote') { guestNote = e.target.value; return; }
   if (e.target && e.target.id === 'i-paste') { pasteText = e.target.value; return; }
   if (e.target && e.target.id === 'i-req-q') {
@@ -682,6 +744,8 @@ function requestsSheet() {
   }
   h += '<button class="btn btn-quiet btn-block" data-act="paste-order">' + icon('wa') + 'لصق طلب من واتساب</button>';
   h += '<button class="btn btn-quiet btn-block" data-act="req-csv">' + icon('download') + 'تصدير الطلبات CSV</button>';
+  var __oldN = all.filter(function (r) { return r.status !== 'new' && (Number(r.ts) || 0) < (Date.now() - 30 * 86400000); }).length;
+  if (__oldN) h += '<button class="btn btn-quiet btn-block" data-act="req-archive">' + icon('box') + 'أرشفة ' + num(__oldN) + ' طلب قديم (أكثر من 30 يوم)</button>';
   h += '<div class="seg" role="group">' +
     '<button data-act="req-filter" data-val="all" aria-pressed="' + (reqFilter === 'all') + '">الكل (' + num(all.length) + ')</button>' +
     '<button data-act="req-filter" data-val="new" aria-pressed="' + (reqFilter === 'new') + '">جديد</button>' +
@@ -700,7 +764,7 @@ function requestsSheet() {
       (r.status === 'new' ? 'جديد' : (r.status === 'accepted' ? 'مقبول' : (r.status === 'delivered' ? 'مُسلَّم' : 'مرفوض'))) + '</span>' +
       '<button class="mini" data-act="req-copy" data-id="' + r.id + '">نسخ</button>' +
       (r.status === 'accepted' ? '<button class="mini ok" data-act="req-deliver" data-id="' + r.id + '">تسليم</button>' : '') +
-      '<button class="mini" data-act="req-del" data-id="' + r.id + '">حذف</button></span></div>';
+      '<button class="mini" data-act="req-del" data-id="' + r.id + '">حذف</button></span></div>' + requestShortHTML(r);
   });
   h += '</div></div>';
   openSheet(h);
@@ -788,6 +852,18 @@ function adminPrefsHTML() {
       '</span></span><span class="end"><span class="pill ' + (typeof mqState === 'function' && mqState() === 'on' ? 'ok' : 'low') + '">' +
       (typeof mqStateText === 'function' ? mqStateText() : '') + '</span></span></button>';
   }
+  var __os = shopOpenState();
+  var __hOn = !!(db.settings && db.settings.hours && db.settings.hours.on);
+  h += '<button class="list-row" data-act="hours-sheet"><span class="thumb">' + icon('clock') + '</span>' +
+    '<span class="grow"><span class="t">مواعيد العمل</span><span class="s">' +
+    (__hOn ? (hhmmLabel(db.settings.hours.from) + ' — ' + hhmmLabel(db.settings.hours.to) + (db.settings.hours.closed ? ' · مقفول مؤقتاً' : ''))
+      : 'مقفولة — الكتالوج ما بيوريش حالة المحل') +
+    '</span></span><span class="end"><span class="pill ' + (__os.open ? 'ok' : 'low') + '">' +
+    (__os.known ? __os.label : 'مفتوح') + '</span></span></button>';
+  h += '<button class="list-row" data-act="sound-toggle"><span class="thumb">' + icon('alert') + '</span>' +
+    '<span class="grow"><span class="t">صوت الطلبات</span><span class="s">نغمة قصيرة واهتزاز لما يوصل طلب جديد على القناة</span></span>' +
+    '<span class="end"><span class="pill ' + (db.settings.orderSound !== false ? 'ok' : 'low') + '">' +
+    (db.settings.orderSound !== false ? 'شغال' : 'مقفول') + '</span></span></button>';
   h += '<button class="list-row" data-act="pin-change-sheet"><span class="thumb">' + icon('gear') + '</span>' +
     '<span class="grow"><span class="t">تغيير كلمة سر الإدارة</span><span class="s">الكلمة مطلوبة كل مرة تفتح لوحة الإدارة</span></span>' +
     '<svg class="chev"><use href="#i-chev"/></svg></button>';
@@ -854,7 +930,8 @@ function guestOrdersSheet() {
         (r.note ? '<br>ملاحظتك: ' + esc(r.note) : '') +
         (r.reply ? '<br><b class="r-note">رد المحل: ' + esc(r.reply) + '</b>' : '') + '</span></span>' +
         '<span class="end"><span class="amt">' + money0(r.total) + '</span>' +
-        '<span class="pill ' + cls + '">' + lbl + '</span></span></div>';
+        '<span class="pill ' + cls + '">' + lbl + '</span>' +
+        '<button class="mini ok" data-act="g-again-one" data-id="' + r.id + '">أعد الطلب</button></span></div>';
     });
     h += '</div>';
   }
@@ -1569,4 +1646,166 @@ function fallbackOrderWA(blob, txt, num2) {
   try { window.open(url, '_blank'); } catch (e) { location.href = url; }
   toast('نزّلنا صورة الطلب — ابعتها في واتساب المحل', 'ok');
   }
+
+/* ================= v51 ================= */
+/* 1) نص الواجهة حسب القناة الفعلية */
+function orderViaState() {
+  if (typeof customerShop !== 'function' || !customerShop()) return 'wa';
+  return (typeof mqState === 'function' && mqState() === 'on') ? 'direct' : 'queue';
+}
+function orderViaNoteHTML() {
+  var s = orderViaState();
+  if (s === 'direct') return '<p class="wa-note"><i class="wa-ico">' + icon('check') + '</i>طلبك بيوصل المحل مباشرة جوه التطبيق</p>';
+  if (s === 'queue') return '<p class="wa-note"><i class="wa-ico">' + icon('clock') + '</i>النت واقف — طلبك بيتحفظ وبيتبعت لوحده أول ما يرجع</p>';
+  return '<p class="wa-note"><i class="wa-ico">' + icon('wa') + '</i>الطلب بيوصل للمحل على واتساب</p>';
+}
+
+/* 2) مواعيد العمل وحالة المحل */
+function shopHours() {
+  var h = (db.settings && db.settings.hours) || null;
+  return (h && h.on) ? h : null;
+}
+function minutesOf(v) {
+  var m = String(v || '').match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return -1;
+  var hh = Number(m[1]), mm = Number(m[2]);
+  if (hh > 23 || mm > 59) return -1;
+  return hh * 60 + mm;
+}
+function hhmmLabel(v) {
+  var t = minutesOf(v);
+  if (t < 0) return '';
+  var hh = Math.floor(t / 60), mm = t % 60;
+  var ap = hh < 12 ? 'ص' : 'م';
+  var h12 = hh % 12; if (!h12) h12 = 12;
+  return num(h12) + ':' + (mm < 10 ? '0' + mm : String(mm)) + ' ' + ap;
+}
+function shopOpenState() {
+  var h = shopHours();
+  if (!h) return { known: false, open: true, label: '' };
+  if (h.closed) return { known: true, open: false, label: 'مقفول مؤقتاً' };
+  var f = minutesOf(h.from), t = minutesOf(h.to);
+  if (f < 0 || t < 0 || f === t) return { known: false, open: true, label: '' };
+  var d = new Date(), cur = d.getHours() * 60 + d.getMinutes();
+  var open = (f < t) ? (cur >= f && cur < t) : (cur >= f || cur < t);
+  return { known: true, open: open, label: open ? 'فاتح دلوقتي' : ('مقفول · يفتح ' + hhmmLabel(h.from)) };
+}
+function hoursSheet() {
+  var h = (db.settings && db.settings.hours) || {};
+  var on = !!h.on, from = h.from || '08:00', to = h.to || '22:00', closed = !!h.closed;
+  var st = shopOpenState();
+  var s = sheetHead('مواعيد العمل');
+  s += '<div class="sheet-body">';
+  s += '<p class="muted" style="font-size:13px;text-align:center;line-height:1.8">لما تشغّل المواعيد، الكتالوج بيوري للزبون «فاتح دلوقتي» أو «مقفول · يفتح ...»، وبيطلع تحذير في السلة وقت الإغلاق.</p>';
+  s += '<div class="card list"><button class="list-row" data-act="hours-toggle"><span class="grow">' +
+    '<span class="t">شغّل مواعيد العمل</span><span class="s">' + (on ? 'شغالة — الكتالوج بيوري الحالة' : 'مقفولة — الكتالوج ما بيوريش حالة') + '</span></span>' +
+    '<span class="end"><span class="pill ' + (on ? 'ok' : 'low') + '">' + (on ? 'شغال' : 'مقفول') + '</span></span></button></div>';
+  s += '<div class="field-row">' +
+    '<div class="field"><label for="i-hfrom">من</label><input id="i-hfrom" type="time" value="' + esc(from) + '"></div>' +
+    '<div class="field"><label for="i-hto">لـ</label><input id="i-hto" type="time" value="' + esc(to) + '"></div>' +
+    '</div>';
+  s += '<p class="muted" style="font-size:12.5px;text-align:center">دلوقتي: <b>' + esc(st.known ? st.label : 'ما فيش مواعيد') + '</b></p>';
+  s += '<button class="btn btn-quiet btn-block" data-act="hours-closed">' +
+    (closed ? 'رجّع المحل مفتوح' : 'اقفل المحل مؤقتاً (إجازة)') + '</button>';
+  s += '<button class="btn btn-primary btn-block" data-act="hours-save">' + icon('check') + 'حفظ المواعيد</button>';
+  s += '<button class="btn btn-quiet btn-block" data-act="close-sheet">إلغاء</button></div>';
+  openSheet(s);
+}
+function hoursSave() {
+  var f = (document.getElementById('i-hfrom') || {}).value || '08:00';
+  var t = (document.getElementById('i-hto') || {}).value || '22:00';
+  if (minutesOf(f) < 0 || minutesOf(t) < 0) { toast('اكتب الوقت صح', 'err'); return; }
+  db.settings.hours = db.settings.hours || {};
+  db.settings.hours.from = f;
+  db.settings.hours.to = t;
+  db.settings.hours.on = true;
+  saveDB(); closeSheet(); render();
+  toast('اتحفظت المواعيد — ' + shopOpenState().label, 'ok');
+}
+function hoursToggle() {
+  db.settings.hours = db.settings.hours || { from: '08:00', to: '22:00' };
+  db.settings.hours.on = !db.settings.hours.on;
+  saveDB(); hoursSheet(); render();
+}
+function hoursClosedToggle() {
+  db.settings.hours = db.settings.hours || { from: '08:00', to: '22:00', on: true };
+  db.settings.hours.closed = !db.settings.hours.closed;
+  saveDB(); hoursSheet(); render();
+}
+
+/* 4) تحذير نقص المخزون في الطلب */
+function requestShortHTML(r) {
+  var out = [];
+  ((r && r.items) || []).forEach(function (i) {
+    var p = productById(i.id);
+    if (!p || isService(p)) return;
+    var have = Number(p.qty) || 0, need = Number(i.qty) || 0;
+    if (need > have) out.push(esc(p.name) + ' (مطلوب ' + num(need) + ' · متوفر ' + num(have) + ')');
+  });
+  if (!out.length) return '';
+  return '<div class="short-warn">' + icon('alert') + '<span>ناقص في المخزون: ' + out.join('، ') + '</span></div>';
+}
+
+/* 5) أرشفة الطلبات القديمة */
+function archiveOldRequests() {
+  var cut = Date.now() - 30 * 86400000;
+  var old = (db.requests || []).filter(function (r) { return r.status !== 'new' && (Number(r.ts) || 0) < cut; });
+  if (!old.length) { toast('ما في طلبات قديمة تتأرشف', 'ok'); return; }
+  confirmSheet('أرشفة الطلبات القديمة',
+    'هنتشيل <b>' + num(old.length) + '</b> طلب مخلّص أقدم من 30 يوم من القايمة، وتتحفظ في الأرشيف (ما بتتمسحش).',
+    'أرشفة', function () {
+      var ids = {};
+      old.forEach(function (r) { ids[r.id] = 1; });
+      db.requestsArchive = (db.requestsArchive || []).concat(old);
+      if (db.requestsArchive.length > 3000) db.requestsArchive = db.requestsArchive.slice(-3000);
+      db.requests = (db.requests || []).filter(function (r) { return !ids[r.id]; });
+      saveDB(); requestsSheet(); render();
+      toast('اتأرشف ' + num(old.length) + ' طلب', 'ok');
+    });
+}
+
+/* 6) شارة عدد الطلبات الجديدة على شريط التنقل */
+function updateReqBadge() {
+  var b = document.getElementById('req-badge');
+  if (!b) return;
+  var n = (db.requests || []).filter(function (r) { return r.status === 'new'; }).length;
+  if (n > 0) { b.textContent = num(n); b.hidden = false; }
+  else { b.textContent = ''; b.hidden = true; }
+}
+
+/* مفاتيح v51 */
+document.addEventListener('click', function (e) {
+  var el = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
+  if (!el) return;
+  var act = el.dataset.act;
+  var mine = { 'hours-sheet': 1, 'hours-toggle': 1, 'hours-save': 1, 'hours-closed': 1, 'req-archive': 1, 'sound-toggle': 1, 'g-again-one': 1 };
+  if (!mine[act]) return;
+  e.preventDefault(); e.stopPropagation();
+  if (act === 'hours-sheet') hoursSheet();
+  else if (act === 'hours-toggle') hoursToggle();
+  else if (act === 'hours-save') hoursSave();
+  else if (act === 'hours-closed') hoursClosedToggle();
+  else if (act === 'req-archive') archiveOldRequests();
+  else if (act === 'g-again-one') {
+    var pr = (db.requests || []).filter(function (r) { return r.id === el.dataset.id; })[0];
+    if (!pr) return;
+    var added = 0, skipped = [];
+    (pr.items || []).forEach(function (i) {
+      var p = productById(i.id);
+      if (p && p.available !== false && (isService(p) || stockState(p) !== 'out')) {
+        guestCart[p.id] = Math.min(999, Number(i.qty) || 1); added++;
+      } else { skipped.push(i.name); }
+    });
+    gcSave();
+    if (!added) { toast('أصناف الطلب ده مش متوفرة دلوقتي', 'err'); return; }
+    guestCartSheet();
+    toast(skipped.length ? ('اتضاف ' + num(added) + ' صنف — مش متوفر: ' + skipped.join('، '))
+      : ('اتضاف ' + num(added) + ' صنف للسلة'), 'ok');
+  }
+  else if (act === 'sound-toggle') {
+    db.settings.orderSound = (db.settings.orderSound === false);
+    saveDB(); render();
+    toast(db.settings.orderSound ? 'صوت الطلبات شغال' : 'صوت الطلبات مقفول', 'ok');
+  }
+});
 /* نهاية الملف — علامة سطر أخير ثابتة عشان المحررات ما تعيدش التنسيق */
