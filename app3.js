@@ -89,7 +89,6 @@ function receiptSheet(saleId) {
     h += '<div class="calc-line"><span>الخصم</span><b style="color:var(--red)">− ' + money0(s.discount) + '</b></div>';
   }
   h += '<div class="calc-line"><span>الإجمالي</span><b>' + money0(s.total) + '</b></div>';
-  if (s.note) h += '<div class="calc-line"><span>ملاحظة العميل</span><b style="font-size:13px;max-width:60%;text-align:left">' + esc(s.note) + '</b></div>';
   h += '<div class="calc-line profit"><span>الربح</span><b>' + money0(s.profit) + '</b></div>';
   if (s.redeemVal) h += '<div class="calc-line"><span>نقاط مستبدلة</span><b style="color:var(--green)">-' + money0(s.redeemVal) + '</b></div>';
   h += '<div class="calc-line"><span>الدفع</span><b style="font-size:15px">' + payLabel(s.pay) + (s.pay === 'credit' && cust ? ' — ' + esc(cust.name) : '') + '</b></div>';
@@ -101,7 +100,6 @@ function receiptSheet(saleId) {
   h += '<p class="muted" style="font-size:13.5px;text-align:center">فاتورة رقم ' + s.no + ' · ' + arTime(s.ts) + '</p>';
   h += '<button class="btn btn-primary btn-block" data-act="print-receipt" data-id="' + s.id + '">' + icon('print') + 'طباعة الإيصال</button>';
   h += '<button class="btn btn-block" data-act="wa-image" data-id="' + s.id + '">' + icon('share') + 'إرسال الفاتورة كصورة (واتساب)</button>';
-  h += '<button class="btn btn-quiet btn-block" data-act="copy-receipt" data-id="' + s.id + '">' + icon('copy') + 'نسخ نص الفاتورة</button>';
   h += '<button class="btn btn-block" data-act="wa-invoice" data-id="' + s.id + '">' + icon('wa') +
     (cust && cust.phone ? 'إرسال الفاتورة لـ ' + esc(cust.name) : 'إرسال الفاتورة واتساب') + '</button>';
   h += '<button class="btn btn-block" data-act="close-sheet">تم</button>';
@@ -236,14 +234,7 @@ function settingsSheet() {
   h += '<div class="info-row"><span class="lbl">اسم المحل</span><span class="val">' + esc(db.shop.name) + '</span></div>';
   h += '<div class="info-row"><span class="lbl">رقم الهاتف</span><span class="val iso" dir="ltr">' + esc(db.shop.phone || '—') + '</span></div>';
   h += '</div>';
-  h += '<p class="muted" style="font-size:12.5px;text-align:center;line-height:1.7">الاسم والرقم بيظهروا في أعلى التطبيق وفي الإيصال المطبوع.</p>';
-  h += '<div class="card" style="padding:12px 14px;margin-top:10px">' +
-    '<div class="set-row"><span class="grow"><b>يفتح التطبيق على</b>' +
-    '<span class="s">الوضع اللي يبدأ بيه كل مرة</span></span>' +
-    '<span class="seg-mini">' +
-    '<button data-act="mode-user" aria-pressed="' + (uiMode() === 'user') + '">الكتالوج</button>' +
-    '<button data-act="mode-admin" aria-pressed="' + (uiMode() === 'admin') + '">الإدارة</button>' +
-    '</span></div></div>';
+  h += '<p class="muted" style="font-size:12.5px;text-align:center;line-height:1.7">الاسم والرقم ثابتين في هذا الإصدار، وبيظهروا في أعلى التطبيق وفي الإيصال المطبوع.</p>';
   h += '<p class="muted" style="font-size:12.5px;text-align:center">البيانات محفوظة على هذا الجهاز فقط.<br>خد نسخة احتياطية بين فترة وفترة.</p>';
   h += '</div>';
   openSheet(h);
@@ -499,35 +490,16 @@ function stockHTML(size) {
   return h + '</div>';
 }
 
-/* v56: رسم باركود الملصقات — المكتبة بتتحمل عند الطلب بس (مش مع كل فتحة للتطبيق) */
-function drawLabelBarcodes(root) {
-  if (typeof JsBarcode === 'undefined') return;
-  var svgs = root.querySelectorAll('svg[data-code]');
-  for (var i = 0; i < svgs.length; i++) {
-    try {
-      JsBarcode(svgs[i], svgs[i].getAttribute('data-code'),
-        { format: 'CODE128', displayValue: false, height: 34, width: 1.4, margin: 2 });
-    } catch (e) {}
-  }
-}
-
 function doPrint(kind, id, size) {
   var html = '';
   if (kind === 'receipt') html = receiptHTML(id, size);
   else if (kind === 'statement') html = statementHTML(id, size);
   else if (kind === 'debts') html = debtsHTML(size);
   else if (kind === 'stock') html = stockHTML(size);
-  else if (kind === 'labels') html = labelsHTML(size);
   else html = reportHTML(size, id ? Number(id) : 0);
   if (!html) { toast('ما قدرنا نجهز الطباعة.', 'err'); return; }
   var root = document.getElementById('print-root');
   root.innerHTML = html;
-  if (kind === 'labels') {
-    drawLabelBarcodes(root);
-    if (typeof JsBarcode === 'undefined') {
-      loadLib('barcode.js', function () { drawLabelBarcodes(root); });
-    }
-  }
   var st = document.getElementById('page-size');
   if (!st) { st = document.createElement('style'); st.id = 'page-size'; document.head.appendChild(st); }
   st.textContent = size === '58' ? '@page{size:58mm auto;margin:3mm}'
@@ -650,58 +622,6 @@ document.addEventListener('click', function (e) {
     case 'new-product': productFormSheet(); break;
     case 'edit-product': productFormSheet(id); break;
     case 'filter': ui.filter = val; render(); break;
-    case 'cat': ui.cat = val; render(); break;
-    case 'cat-sell': ui.catSell = val; render(); break;
-    case 'shop-create': {
-      if (typeof deviceRegister === 'function') { deviceRegister(); closeSheet(); render(); toast('اتعملت هوية المحل', 'ok'); }
-      break;
-    }
-    case 'expense': expenseSheet(id); break;
-    case 'expenses': expensesSheet(); break;
-    case 'del-expense': delExpense(id); break;
-    case 'save-expense': saveExpense(id); break;
-    case 'export-expenses': exportExpensesCSV(); break;
-    case 'shortages': shortagesSheet(); break;
-    case 'shortages-wa': shortagesWA(); break;
-    case 'shortages-copy': copyText(shortagesText()); toast('نسخنا قائمة النواقص', 'ok'); break;
-    case 'labels': labelsSheet(); break;
-    case 'print-labels': printSheet('labels', ''); break;
-    case 'prod-sort': ui.psort = t.dataset.val || 'name'; render(); break;
-    case 'toggle-service': {
-      var __ts = productById(id);
-      if (__ts) {
-        __ts.service = !__ts.service;
-        saveDB(); render();
-        toast(__ts.service ? __ts.name + ' بقى خدمة' : __ts.name + ' رجع بضاعة', 'ok');
-      }
-      break;
-    }
-    case 'qty-plus':
-    case 'qty-minus': {
-      var __qp = productById(id);
-      if (__qp) {
-        var __d = act === 'qty-plus' ? 1 : -1;
-        __qp.qty = Math.max(0, Math.round(((Number(__qp.qty) || 0) + __d) * 100) / 100);
-        saveDB(); render();
-      }
-      break;
-    }
-    case 'duplicate-product': {
-      var __src = productById(id);
-      if (!__src) break;
-      var __cp = JSON.parse(JSON.stringify(__src));
-      __cp.id = uid('p');
-      __cp.name = __src.name + ' (نسخة)';
-      __cp.qty = 0;
-      __cp.barcode = '';
-      __cp.createdAt = Date.now();
-      db.products.push(__cp);
-      saveDB(); clearCaches(); render();
-      closeSheet();
-      toast('نسخنا ' + __src.name + ' — عدّل الاسم والسعر', 'ok');
-      productFormSheet(__cp.id);
-      break;
-    }
     case 'clear-q': ui.q = ''; render(); break;
     case 'save-product': window.__saveAgain = t.dataset.again === '1'; saveProduct(id); break;
     case 'delete-product': {
@@ -769,25 +689,6 @@ document.addEventListener('click', function (e) {
     case 'wa-invoice': sendInvoiceWA(id); break;
     case 'confirm-sale': confirmSale(); break;
     case 'open-sale': receiptSheet(id); break;
-    case 'copy-receipt': {
-      var __s = saleById(id);
-      if (__s) { copyText(invoiceShortText(__s)); toast('نسخنا نص الفاتورة', 'ok'); }
-      break;
-    }
-    case 'quick-restock': {
-      var __p = productById(id);
-      if (__p) {
-        __p.qty = (Number(__p.qty) || 0) + 10;
-        saveDB(); render(); toast('زدنا 10 ' + (__p.unit || '') + ' لـ ' + __p.name, 'ok');
-      }
-      break;
-    }
-    case 'req-deliver': setRequestStatus(id, 'delivered'); requestsSheet(); break;
-    case 'req-del': {
-      db.requests = (db.requests || []).filter(function (r) { return r.id !== id; });
-      saveDB(); render(); requestsSheet(); toast('حذفنا الطلب', 'ok');
-      break;
-    }
 
     /* print */
     case 'print-receipt': printSheet('receipt', id); break;
@@ -1101,8 +1002,6 @@ function saveProduct(id) {
   var unit = document.getElementById('i-unit').value;
   var bcEl = document.getElementById('i-barcode');
   var barcode = bcEl ? bcEl.value.trim() : '';
-  var catEl = document.getElementById('i-cat');
-  var category = catEl ? catEl.value.trim() : '';
   var ok = true;
   function bad(f, cond) {
     var el = document.getElementById(f);
@@ -1120,7 +1019,6 @@ function saveProduct(id) {
   if (id) {
     var p = productById(id);
     p.name = name; p.unit = unit; p.buy = buy; p.sell = sell; p.qty = qty; p.min = min; p.barcode = barcode;
-    p.category = category;
     var whEl = document.getElementById('i-wholesale');
     p.wholesale = whEl ? (parseNum(whEl.value) || 0) : (Number(p.wholesale) || 0);
     var sh = document.getElementById('i-share');
@@ -1129,12 +1027,11 @@ function saveProduct(id) {
     if (sv) p.service = sv.checked;
   } else {
     db.products.push({
-      id: uid('p'), name: name, unit: unit, buy: buy, sell: sell, qty: qty, min: min, barcode: barcode, category: category,
+      id: uid('p'), name: name, unit: unit, buy: buy, sell: sell, qty: qty, min: min, barcode: barcode,
       wholesale: parseNum(document.getElementById('i-wholesale').value) || 0,
       variants: [], share: false, service: !!(document.getElementById('i-service') || {}).checked, createdAt: Date.now()
     });
   }
-  db.settings.pricesUpdatedAt = Date.now();
   saveDB();
   var again = !id && document.querySelector('[data-act="save-product"][data-again]') &&
     window.__saveAgain === true;
@@ -1394,7 +1291,7 @@ function emptyDB() {
   return normalize({
     version: 2,
     sample: false,
-    shop: { name: (db && db.shop && db.shop.name) || '', phone: (db && db.shop && db.shop.phone) || '' },
+    shop: { name: (db && db.shop && db.shop.name) || DEFAULT_SHOP.name, phone: (db && db.shop && db.shop.phone) || DEFAULT_SHOP.phone },
     settings: { gasId: '', lowStockDefault: 5 },
     products: [], customers: [], sales: [], entries: [], orders: [], seq: { sale: 1 }
   });
@@ -1600,4 +1497,3 @@ function boot() {
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
 else boot();
-/* نهاية الملف — علامة سطر أخير ثابتة عشان المحررات ما تعيدش التنسيق */
