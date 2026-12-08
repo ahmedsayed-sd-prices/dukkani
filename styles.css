@@ -1886,3 +1886,17 @@ body.user-mode #main { padding-bottom: 96px; }
 .qr-chip { border: 1px solid var(--line); background: #fff; color: var(--ink); font: inherit; font-size: 12px;
   font-weight: 600; border-radius: 999px; padding: 6px 10px; }
 .qr-chip:active { background: var(--navy); color: #fff; }
+
+/* v49 — قفل الإدارة + لصق الطلب */
+.lock-wrap { min-height: 78vh; display: flex; align-items: center; justify-content: center; padding: 18px; }
+.lock-card { width: 100%; max-width: 380px; background: #fff; border: 1px solid var(--line); border-radius: 20px;
+  padding: 22px 18px; text-align: center; box-shadow: 0 12px 30px rgba(27,37,64,.08); }
+.lock-ico { width: 54px; height: 54px; border-radius: 16px; background: var(--navy); color: #fff;
+  display: flex; align-items: center; justify-content: center; margin: 0 auto 12px; }
+.lock-ico svg { width: 26px; height: 26px; stroke: #fff; }
+.lock-card h2 { font-size: 18px; margin: 0 0 6px; color: var(--ink); }
+.lock-card p { font-size: 13px; margin: 0 0 14px; }
+.lock-in { width: 100%; font: inherit; font-size: 17px; text-align: center; letter-spacing: 3px;
+  border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 10px; background: #fff; color: var(--ink); }
+.lock-err { min-height: 18px; color: var(--red); font-size: 12.5px; font-weight: 700; margin-bottom: 8px; }
+body.locked .bottom-nav, body.locked .tabbar { display: none; }
