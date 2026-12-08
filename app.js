@@ -135,10 +135,20 @@ function loadDB() {
      عشان شاشة الإعداد هي اللي تاخد الاسم الحقيقي. */
   var __nm = String(db.shop.name || '').trim();
   var __ph = String(db.shop.phone || '').trim();
-  if (__nm === DEFAULT_SHOP.name || __nm === 'دكان النيل' || __nm === 'دكاني') __nm = '';
-  if (__ph === DEFAULT_SHOP.phone || __ph === '+249910001001') __ph = '';
+  if (__nm === 'دكان النيل' || __nm === 'دكاني') __nm = '';
+  if (__ph === '+249910001001') __ph = '';
   db.shop.name = __nm;
   db.shop.phone = __ph;
+  /* v57: اسم المحل المحفوظ في النسخ القديمة بيرجع مرة واحدة.
+     جهاز محل قديم اسمه اتمسح في v55/v56 (لأنه كان بيتحسب ديمو) بيرجعلوه اسمه ورقمه،
+     والجهاز الجديد تماماً بيفضل فاضي و«دكاني» تفضل بس لما مفيش اسم محفوظ. */
+  var __seen57 = !!(db.settings && db.settings.v57Seen);
+  if (!db.shop.name && !__seen57 && db.settings && (db.settings.shopDevice || db.settings.shopCode)
+      && (db.products || []).length) {
+    db.shop.name = DEFAULT_SHOP.name;
+    if (!db.shop.phone) db.shop.phone = DEFAULT_SHOP.phone;
+  }
+  if (db.settings) db.settings.v57Seen = 1;
   (db.customers || []).forEach(function (c) { if (!c.code) c.code = nextCustomerCode(); });
   saveDB();
 }
