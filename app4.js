@@ -256,10 +256,15 @@ var adminUnlocked = false;
 function adminGate() {
   var pin = db.settings && db.settings.adminPin;
   if (!pin) {
-    openSheet(sheetHead('لوحة الإدارة مقفولة') + '<div class="sheet-body">' +
-      '<p class="muted" style="text-align:center;line-height:1.9">لوحة الإدارة بتتفتح بكلمة سر صاحب المحل بس.<br>' +
-      'الجهاز ده مفيهوش كلمة سر — صاحب المحل هو اللي بيفتحها من جهازه.</p>' +
-      '<button class="btn btn-quiet btn-block" data-act="close-sheet">تمام</button></div>');
+    /* v40: أول مرة على الجهاز ده — صاحب المحل بيحدد كلمة السر بنفسه */
+    var h0 = sheetHead('أول مرة على الجهاز ده');
+    h0 += '<div class="sheet-body">';
+    h0 += '<p class="muted" style="text-align:center;line-height:1.9">حدد كلمة سر المحل. هتتحفظ مشفّرة على الجهاز ده، وهتطلبها كل مرة تفتح لوحة الإدارة.</p>';
+    h0 += '<label class="fld"><span>كلمة السر</span><input id="pin1" type="password" inputmode="numeric" autocomplete="new-password"></label>';
+    h0 += '<label class="fld"><span>تأكيد كلمة السر</span><input id="pin2" type="password" inputmode="numeric" autocomplete="new-password"></label>';
+    h0 += '<button class="btn btn-primary btn-block" data-act="pin-setup">حفظ وفتح الإدارة</button>';
+    h0 += '<button class="btn btn-quiet btn-block" data-act="close-sheet">إلغاء</button></div>';
+    openSheet(h0);
     return;
   }
   var h = sheetHead('دخول الإدارة');
@@ -278,6 +283,43 @@ function pinLogin() {
   closeSheet();
   render();
   toast('أهلاً — لوحة الإدارة', 'ok');
+}
+function pinSetup() {
+  var a = (document.getElementById('pin1') || {}).value || '';
+  var b = (document.getElementById('pin2') || {}).value || '';
+  if (String(a).length < 4) { toast('كلمة السر 4 أرقام على الأقل', 'err'); return; }
+  if (a !== b) { toast('التأكيد ما طابق — اكتب نفس الكلمة تاني', 'err'); return; }
+  pinSet(a);
+  adminUnlocked = true;
+  db.settings.uiMode = 'admin';
+  saveDB();
+  closeSheet();
+  render();
+  toast('اتحفظت — إنت في لوحة الإدارة', 'ok');
+}
+function pinChangeSheet() {
+  if (!adminUnlocked) { adminGate(); return; }
+  var h = sheetHead('تغيير كلمة السر');
+  h += '<div class="sheet-body">';
+  h += '<label class="fld"><span>كلمة السر الحالية</span><input id="pc0" type="password" inputmode="numeric" autocomplete="current-password"></label>';
+  h += '<label class="fld"><span>كلمة السر الجديدة</span><input id="pc1" type="password" inputmode="numeric" autocomplete="new-password"></label>';
+  h += '<label class="fld"><span>تأكيد الجديدة</span><input id="pc2" type="password" inputmode="numeric" autocomplete="new-password"></label>';
+  h += '<button class="btn btn-primary btn-block" data-act="pin-change">حفظ</button>';
+  h += '<button class="btn btn-quiet btn-block" data-act="close-sheet">إلغاء</button></div>';
+  openSheet(h);
+}
+function pinChange() {
+  if (!adminUnlocked) { adminGate(); return; }
+  var c = (document.getElementById('pc0') || {}).value || '';
+  var a = (document.getElementById('pc1') || {}).value || '';
+  var b = (document.getElementById('pc2') || {}).value || '';
+  if (!pinVerify(c)) { toast('كلمة السر الحالية غلط', 'err'); return; }
+  if (String(a).length < 4) { toast('الجديدة 4 أرقام على الأقل', 'err'); return; }
+  if (a !== b) { toast('التأكيد ما طابق', 'err'); return; }
+  pinSet(a);
+  saveDB();
+  closeSheet();
+  toast('اتغيرت كلمة السر', 'ok');
 }
 function lockAdmin() {
   adminUnlocked = false;
@@ -391,6 +433,9 @@ function adminPrefsHTML() {
     '<span class="grow"><span class="t">افتح التطبيق على</span><span class="s">' +
     (mode === 'admin' ? 'لوحة الإدارة على طول' : 'واجهة المستخدم (الكتالوج)') + '</span></span>' +
     '<span class="end"><span class="pill">' + (mode === 'admin' ? 'الإدارة' : 'المستخدم') + '</span></span></button>';
+  h += '<button class="list-row" data-act="pin-change-sheet"><span class="thumb">' + icon('check') + '</span>' +
+    '<span class="grow"><span class="t">تغيير كلمة السر</span><span class="s">بتطلب الكلمة الحالية قبل التغيير</span></span>' +
+    '<svg class="chev"><use href="#i-chev"/></svg></button>';
   h += '<button class="list-row" data-act="pref-font"><span class="thumb">' + icon('edit') + '</span>' +
     '<span class="grow"><span class="t">حجم الخط</span><span class="s">' +
     (fs === 'big' ? 'كبير' : (fs === 'small' ? 'صغير' : 'عادي')) + '</span></span>' +
@@ -463,7 +508,7 @@ document.addEventListener('click', function (e) {
   var el = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
   if (!el) return;
   var act = el.dataset.act, id = el.dataset.id || '';
-  var mine = { 'g-chip': 1, 'use-sug': 1, 'pref-mode': 1, 'pref-font': 1, 'req-reply': 1, 'req-reply-save': 1,
+  var mine = { 'g-chip': 1, 'use-sug': 1, 'pref-mode': 1, 'pref-font': 1, 'req-reply': 1, 'req-reply-save': 1, 'pin-setup': 1, 'pin-change-sheet': 1, 'pin-change': 1,
     'bulk-price': 1, 'bulk-apply': 1, 'names-import': 1, 'names-apply': 1, 'req-invoice': 1 };
   if (!mine[act]) return;
   e.preventDefault(); e.stopPropagation();
@@ -478,6 +523,9 @@ document.addEventListener('click', function (e) {
     if (b) b.value = el.dataset.buy || '';
     if (s2) s2.value = el.dataset.sell || '';
   } else if (act === 'pref-mode') togglePrefMode();
+  else if (act === 'pin-setup') pinSetup();
+  else if (act === 'pin-change-sheet') pinChangeSheet();
+  else if (act === 'pin-change') pinChange();
   else if (act === 'pref-font') cycleFontScale();
   else if (act === 'req-reply') requestReplySheet(id);
   else if (act === 'req-reply-save') saveRequestReply(id);
