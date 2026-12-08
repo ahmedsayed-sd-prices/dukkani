@@ -4,27 +4,35 @@ on:
 permissions:
   contents: write
 jobs:
-  snap:
+  swap:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Copy the v40 files into v40/
+      - name: Save the current root (v57) under v57/
+        run: |
+          set -e
+          mkdir -p v57
+          for f in index.html app.js app2.js app3.js app4.js app5.js app6.js styles.css fonts.css manifest.webmanifest icon.svg icon-192.png icon-512.png icon-maskable-512.png icon-maskable.svg barcode.js scan.js sw.js assets.json README.md; do
+            if [ -f "$f" ]; then cp "$f" "v57/$f"; fi
+          done
+          ls -l v57
+      - name: Put v40 at the root
         run: |
           set -e
           SHA=7c160fd7c325f06bb21a0dd877eb727f74158cb7
-          rm -rf /tmp/snap && mkdir -p /tmp/snap
-          git archive "$SHA" | tar -x -C /tmp/snap
-          mkdir -p v40
-          for f in index.html app.js app2.js app3.js app4.js styles.css fonts.css cairo-arabic.woff2 cairo-latin.woff2 manifest.webmanifest icon.svg icon-192.png icon-512.png icon-maskable-512.png icon-maskable.svg barcode.js scan.js sw.js assets.json README.md; do
-            cp "/tmp/snap/$f" "v40/$f"
+          rm -rf /tmp/v40 && mkdir -p /tmp/v40
+          git archive "$SHA" | tar -x -C /tmp/v40
+          for f in index.html app.js app2.js app3.js app4.js styles.css fonts.css manifest.webmanifest icon.svg icon-192.png icon-512.png icon-maskable-512.png icon-maskable.svg barcode.js scan.js sw.js assets.json; do
+            cp "/tmp/v40/$f" "$f"
           done
-          ls -l v40
-          sha256sum v40/app4.js v40/sw.js v40/index.html
-      - name: Commit v40 snapshot
+          sed -i "s/dukkani-v61/dukkani-v61r40/" sw.js
+          grep -o "CACHE *= *'[^']*'" sw.js
+          sha256sum index.html app.js app4.js sw.js assets.json
+      - name: Commit
         run: |
           git config user.name "apk-bot"
           git config user.email "apk-bot@users.noreply.github.com"
-          git add v40
-          if git diff --cached --quiet; then echo "no change"; else git commit -m "snapshot v40 under v40/ (from commit 7c160fd7)" && git push; fi
+          git add -A
+          if git diff --cached --quiet; then echo "no change"; else git commit -m "root = v40 (v57 saved under v57/)" && git push; fi
