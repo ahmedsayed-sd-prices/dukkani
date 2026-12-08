@@ -1900,3 +1900,9 @@ body.user-mode #main { padding-bottom: 96px; }
   border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 10px; background: #fff; color: var(--ink); }
 .lock-err { min-height: 18px; color: var(--red); font-size: 12.5px; font-weight: 700; margin-bottom: 8px; }
 body.locked .bottom-nav, body.locked .tabbar { display: none; }
+
+/* v50 — هوية المحل والقناة */
+.code-box { font-family: ui-monospace, Menlo, monospace; font-size: 19px; letter-spacing: 2px; font-weight: 700;
+  background: #F4F6FA; border: 1px dashed var(--line); border-radius: 12px; padding: 12px; text-align: center;
+  color: var(--ink); word-break: break-all; }
+.code-box.small { font-size: 12px; letter-spacing: 0; font-weight: 600; text-align: left; }
