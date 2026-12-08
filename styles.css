@@ -1863,3 +1863,10 @@ body.user-mode #main { padding-bottom: 96px; }
 .seg-mini button { border: none; background: #fff; font: inherit; font-size: 12px; font-weight: 700;
   padding: 6px 12px; color: var(--ink); }
 .seg-mini button[aria-pressed='true'] { background: var(--navy); color: #fff; }
+/* v47 */
+.pend-strip { display: flex; align-items: center; gap: 8px; justify-content: center; font-size: 12.5px;
+  font-weight: 700; color: #8A5B12; background: #FDF3E1; border-radius: 12px; padding: 9px 12px; margin-bottom: 10px; }
+.pend-strip svg { width: 15px; height: 15px; stroke: currentColor; }
+.r-note { color: #8A5B12; font-weight: 700; }
+.svc-tgl { font-size: 12px !important; }
+.qs.svc-tgl { color: var(--clay); }
