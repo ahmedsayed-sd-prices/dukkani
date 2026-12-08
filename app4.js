@@ -47,7 +47,10 @@ function userGridHTML() {
   var all = db.products.filter(function (p) { return p.available !== false; });
   var list = all.filter(function (p) { return !q || normAr(p.name).indexOf(q) >= 0; });
   if (!list.length) {
-    return '<div class="card empty">' + icon('box') + (all.length ? 'ما في صنف بهذا الاسم.' : 'المحل لسه ما أضاف أصناف.') + '</div>';
+    return '<div class="card empty">' + icon('box') +
+      (all.length ? 'ما في صنف بالاسم ده.' : 'المحل لسه ما أضاف أصناف.') +
+      (all.length ? '<br><button class="btn btn-quiet btn-block" style="margin-top:10px" data-act="g-ask-q">اسأل المحل على واتساب</button>' : '') +
+      '</div>';
   }
   var have = list.filter(function (p) { return !isService(p) && stockState(p) !== 'out'; });
   var gone = list.filter(function (p) { return !isService(p) && stockState(p) === 'out'; });
@@ -60,6 +63,7 @@ function userGridHTML() {
       '<span class="cc-thumb" style="background:' + avatarFor(p.name).color + ';color:#fff">' +
       '<b>' + esc(avatarFor(p.name).ch) + '</b></span>' +
       (n ? '<span class="cc-qty">' + num(n) + '</span><span class="cc-minus" data-act="g-sub" data-id="' + p.id + '">−</span>' : '') +
+      (p.createdAt && (Date.now() - p.createdAt) < 604800000 ? '<span class="cc-new">جديد</span>' : '') +
       '<span class="cc-name">' + esc(p.name) + '</span>' +
       '<span class="cc-price">' + num(p.sell) + '<small>' + CURRENCY + '</small></span>' +
       '<span class="cc-unit">' + esc(p.unit || '') + '</span>' +
@@ -67,6 +71,7 @@ function userGridHTML() {
       (s === 'out' ? 'خلصان' : (s === 'low' ? 'آخر كمية' : 'متوفر')) + '</span></button>';
   }
   var h = '';
+  if (!q) h += '<button class="share-list" data-act="g-share-list">' + icon('share') + 'شارك قائمة الأسعار</button>';
   if (q) h += '<p class="res-count">' + num(have.length + svcs.length + gone.length) + ' نتيجة لـ «' + esc(guestQ) + '»</p>';
   if (!q && (have.length || svcs.length || gone.length)) {
     h += '<div class="jump-row">';
@@ -94,6 +99,7 @@ function userGridHTML() {
   }
   if (gone.length) {
     h += '<div id="sec-gone"><div class="h-sec"><span>خلصان</span><span class="h-count">' + num(gone.length) + '</span></div>';
+    h += '<p class="gone-help">اضغط «بلّغني» وبنرد عليك على واتساب أول ما يوصل.</p>';
     h += '<div class="cat-grid">' + gone.map(function (p) {
       return '<button class="cat-card off" data-act="g-ask" data-id="' + p.id + '">' +
         '<span class="cc-thumb" style="background:' + avatarFor(p.name).color + ';color:#fff">' +
@@ -183,8 +189,10 @@ function guestCartSheet() {
     });
     h += '</div>';
     h += '<div class="calc-line"><span>الإجمالي</span><b>' + money0(guestTotal()) + '</b></div>';
+    var __pu = (db.settings && db.settings.pricesUpdatedAt) || 0;
     h += '<p class="muted" style="font-size:12.5px;text-align:center;line-height:1.7">' +
-      'بالضغط على «أرسل» بيتبعت طلبك للمحل على واتساب (صورة + نص).</p>';
+      'بالضغط على «أرسل» بيتبعت طلبك للمحل على واتساب (صورة + نص).' +
+      (__pu ? '<br>الأسعار محدّثة ' + arDateShort(__pu) : '') + '</p>';
     h += '<button class="btn btn-primary btn-block" data-act="g-send">' + icon('wa') + 'أرسل الطلب على واتساب</button>';
     h += '<button class="btn btn-quiet btn-block" data-act="g-empty">تفريغ السلة</button>';
   }
@@ -295,7 +303,7 @@ document.addEventListener('click', function (e) {
   var act = el.dataset.act, id = el.dataset.id || '';
   var mine = { 'g-add': 1, 'g-send': 1, 'g-clear': 1, 'g-admin': 1, 'pin-setup': 1, 'pin-login': 1,
     'req-ok': 1, 'req-no': 1, 'req-all': 1, 'mode-user': 1, 'mode-admin': 1,
-    'g-jump': 1, 'g-resend': 1, 'req-copy': 1, 'req-filter': 1, 'g-sub': 1, 'g-review': 1, 'g-empty': 1, 'g-ask': 1, 'g-again': 1, 'g-top': 1 };
+    'g-jump': 1, 'g-resend': 1, 'req-copy': 1, 'req-filter': 1, 'req-copy-all': 1, 'g-sub': 1, 'g-review': 1, 'g-empty': 1, 'g-ask': 1, 'g-again': 1, 'g-top': 1, 'g-share-list': 1, 'g-ask-q': 1 };
   if (!mine[act]) return;
   e.preventDefault(); e.stopPropagation();
   if (act === 'g-add') {
@@ -330,6 +338,11 @@ document.addEventListener('click', function (e) {
     }
   }
   else if (act === 'g-top') { window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  else if (act === 'g-ask-q') {
+    var qq = 'عندكم ' + (guestQ || '') + '؟';
+    window.open('https://wa.me/' + waNumber() + '?text=' + encodeURIComponent(qq), '_blank');
+  }
+  else if (act === 'g-share-list') { sharePriceList(); }
   else if (act === 'g-empty') { guestCart = {}; closeSheet(); render(); toast('فرّغنا السلة', 'ok'); }
   else if (act === 'g-send') guestSubmit();
   else if (act === 'g-clear') { guestQ = ''; render(); }
@@ -352,6 +365,12 @@ document.addEventListener('click', function (e) {
   else if (act === 'req-copy') {
     var rc = (db.requests || []).filter(function (r) { return r.id === id; })[0];
     if (rc) { copyText(orderText(rc)); toast('نسخنا نص الطلب', 'ok'); }
+  }
+  else if (act === 'req-copy-all') {
+    var nn = (db.requests || []).filter(function (r) { return r.status === 'new'; });
+    if (!nn.length) { toast('ما في طلبات جديدة', 'err'); return; }
+    copyText(nn.map(orderText).join('\n\n———\n\n'));
+    toast('نسخنا ' + nn.length + ' طلب', 'ok');
   }
   else if (act === 'req-filter') {
     reqFilter = el.dataset.val || 'all';
@@ -377,6 +396,9 @@ function requestsSheet() {
   var list = all.filter(function (r) { return reqFilter === 'all' || r.status === reqFilter; });
   var h = sheetHead('طلبات العملاء');
   h += '<div class="sheet-body">';
+  if (all.filter(function (r) { return r.status === 'new'; }).length) {
+    h += '<button class="btn btn-quiet btn-block" data-act="req-copy-all">' + icon('copy') + 'نسخ كل الطلبات الجديدة</button>';
+  }
   h += '<div class="seg" role="group">' +
     '<button data-act="req-filter" data-val="all" aria-pressed="' + (reqFilter === 'all') + '">الكل (' + num(all.length) + ')</button>' +
     '<button data-act="req-filter" data-val="new" aria-pressed="' + (reqFilter === 'new') + '">جديد</button>' +
@@ -812,6 +834,58 @@ document.addEventListener('click', function (e) {
   };
 })();
 
+
+/* ---------- v46: مشاركة قائمة الأسعار كصورة ---------- */
+function priceListCanvas() {
+  var list = (db.products || []).filter(function (p) { return p.available !== false; })
+    .sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); });
+  var W = 720, pad = 36, rowH = 54;
+  var H = 250 + list.length * rowH + 120;
+  var c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  var x = c.getContext('2d');
+  x.direction = 'rtl'; x.textAlign = 'right'; x.textBaseline = 'alphabetic';
+  var F = '-apple-system, "Segoe UI", "Noto Naskh Arabic", Tahoma, sans-serif';
+  x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#1B2540'; x.fillRect(0, 0, W, 140);
+  x.fillStyle = '#FFFFFF'; x.font = '700 34px ' + F;
+  x.fillText((db.shop && db.shop.name) || '', W - pad, 62);
+  x.fillStyle = 'rgba(255,255,255,.75)'; x.font = '600 19px ' + F;
+  x.fillText('قائمة الأسعار · ' + arDateShort(Date.now()), W - pad, 100);
+  if (db.shop && db.shop.phone) { x.textAlign = 'left'; x.fillText(db.shop.phone, pad, 100); x.textAlign = 'right'; }
+  var y = 200;
+  list.forEach(function (p) {
+    x.fillStyle = '#1B2540'; x.font = '700 22px ' + F; x.textAlign = 'right';
+    x.fillText(String(p.name), W - pad, y);
+    x.fillStyle = '#5B6472'; x.font = '600 16px ' + F;
+    x.fillText(p.unit || '', W - pad, y + 22);
+    x.textAlign = 'left'; x.fillStyle = '#1B2540'; x.font = '700 22px ' + F;
+    x.fillText(num(p.sell) + ' ' + CURRENCY, pad, y);
+    x.textAlign = 'right';
+    y += rowH;
+  });
+  x.fillStyle = '#8A93A3'; x.font = '600 16px ' + F;
+  x.fillText('الأسعار قابلة للتغيير — للاستفسار واتساب المحل', W - pad, y + 30);
+  return c;
+}
+function sharePriceList() {
+  var c = priceListCanvas();
+  c.toBlob(function (blob) {
+    if (!blob) { toast('المتصفح ما بيدعم الصور', 'err'); return; }
+    var file = null;
+    try { file = new File([blob], 'prices.png', { type: 'image/png' }); } catch (e) {}
+    var txt = 'قائمة أسعار ' + ((db.shop && db.shop.name) || '');
+    if (file && navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
+      navigator.share({ files: [file], text: txt }).catch(function () {
+        saveBlobAs(blob, 'prices-' + Date.now() + '.png');
+        toast('نزّلنا صورة قائمة الأسعار', 'ok');
+      });
+    } else {
+      saveBlobAs(blob, 'prices-' + Date.now() + '.png');
+      toast('نزّلنا صورة قائمة الأسعار — ابعتها في واتساب', 'ok');
+    }
+  }, 'image/png');
+}
 
 /* ---------- v45: زر فوق العائم في الكتالوج ---------- */
 (function () {
