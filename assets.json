@@ -1,5 +1,5 @@
 {
- "assets": "48ed043ceaf81ee028775873ee0299edbb46465ae273c15380b426e84c18ab9e",
+ "assets": "ce7493940587f3e83e8d3c7947448ace805a2f1dae36539b459bf2762f8e4975",
  "files": {
   "README.md": {
    "sha256": "3eaa30ce70c5105a8665effc180df92c093832ebdc612dd989abaef74098ee21",
@@ -10,16 +10,16 @@
    "size": 69468
   },
   "app2.js": {
-   "sha256": "7c6de0a82bc1dfca46989fff0a23c04eb48f082a07b1ab4dd54a2329cfbdef5c",
-   "size": 67464
+   "sha256": "01e55e1b6ba73ab417435b7e65e950d9954f68208a14fd0f046e1a50936e49af",
+   "size": 67507
   },
   "app3.js": {
    "sha256": "2a830062e9b9c152375c00e85fecba27dde1f664e08f09f7dedce4e5a6f7cfa7",
    "size": 69327
   },
   "app4.js": {
-   "sha256": "97e33fcbbdff94c1080793702e6beb9289c488f5c8ce306c171a596843f45450",
-   "size": 50853
+   "sha256": "ff93fb0fbc1d525516fd6e45fe23959861dbdb35fa4251712bc8e3de31922775",
+   "size": 54062
   },
   "barcode.js": {
    "sha256": "52e032534c3f98976ad95cb8c20baf80ed0cc83d42590602a8cf1db16e2e22ed",
@@ -50,7 +50,7 @@
    "size": 540
   },
   "index.html": {
-   "sha256": "64013a5b0c6ffba2932c91ec0265d44a3c4393896be911e39bdb708d9d779207",
+   "sha256": "59a470764f88280e8f1b9e5e2a4048a9ef3cc1c6dfbae9ada0ce41dcf603692d",
    "size": 11428
   },
   "manifest.webmanifest": {
@@ -58,8 +58,8 @@
    "size": 849
   },
   "relay.js": {
-   "sha256": "1a563d6116e2fa08bb2c008c4443e69e7928d82af677afe2889adf58acac7ca9",
-   "size": 10709
+   "sha256": "e0a7bcaba32cbc5c466b91202b96c382263fd138bdeec830b53222641ec67a81",
+   "size": 11012
   },
   "scan.js": {
    "sha256": "b5ad3df920738ca7adcb74508d7e6b6a5b9024993fb9a0c702da1ad8964eca07",
@@ -70,7 +70,7 @@
    "size": 78028
   },
   "sw.js": {
-   "sha256": "ebdd0cc5a7dd00f56b4680e362dee2c83c438009afc0dcde29927f20888b974a",
+   "sha256": "a3173c5fdbeb8ae82701f7361c053f3af4e7153aa23930e9bf477e552184f723",
    "size": 2762
   }
  }
