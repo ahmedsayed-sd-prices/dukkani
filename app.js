@@ -1103,11 +1103,6 @@ function viewHome() {
   }
   }
 
-  /* v41c: طلبات العملاء في نافذة لوحدها تحت، فوق شريط التنقل */
-  if (typeof requestsSectionHTML === 'function') {
-    var rq = requestsSectionHTML();
-    if (rq) h += '<section class="req-window" id="req-window">' + rq + '</section>';
-  }
   return h;
 }
 
@@ -1494,4 +1489,4 @@ function cartTotals() {
   t.cost = Math.round(t.cost * 100) / 100;
   t.profit = Math.round((t.total - t.cost) * 100) / 100;
   return t;
-}
+     }
