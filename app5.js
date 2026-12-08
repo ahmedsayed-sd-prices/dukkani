@@ -280,6 +280,28 @@ function mqStartShopChannel() {
     });
   });
 }
+function newOrderChime() {
+  try {
+    if (navigator.vibrate) { try { navigator.vibrate([90, 60, 90]); } catch (e0) {} }
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    window.__ac = window.__ac || new AC();
+    var ac = window.__ac;
+    if (ac.state === 'suspended' && ac.resume) { try { ac.resume(); } catch (e1) {} }
+    var t0 = ac.currentTime;
+    [880, 1180].forEach(function (f, i) {
+      var o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sine';
+      o.frequency.value = f;
+      var at = t0 + i * 0.16;
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(0.16, at + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.14);
+      o.connect(g); g.connect(ac.destination);
+      o.start(at); o.stop(at + 0.16);
+    });
+  } catch (e) {}
+}
 function mqTakeOrder(msg, retained) {
   db.requests = db.requests || [];
   window.__mqLog = window.__mqLog || [];
@@ -304,6 +326,7 @@ function mqTakeOrder(msg, retained) {
   audit('mqtt-order', 'طلب مباشر من ' + req.name + ' · ' + money0(req.total));
   saveDB();
   toast('طلب جديد من ' + req.name + ' · ' + money0(req.total), 'ok');
+  if (db.settings.orderSound !== false && !retained) { try { newOrderChime(); } catch (e) {} }
   try { render(); } catch (e) {}
 }
 function mqSendReply(r) {
