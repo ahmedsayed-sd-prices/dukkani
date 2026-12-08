@@ -954,6 +954,18 @@ function sheetHead(title) {
 
 /* ---- product form ---- */
 
+function updateMargin() {
+  var bel = document.getElementById('i-buy'), sel = document.getElementById('i-sell');
+  var hint = document.getElementById('margin-hint');
+  if (!bel || !sel || !hint) return;
+  var b = parseNum(bel.value), sv = parseNum(sel.value);
+  if (!isFinite(b) || !isFinite(sv) || sv <= 0) { hint.textContent = ''; hint.className = 'margin-hint'; return; }
+  var profit = sv - b;
+  var pct = b > 0 ? Math.round((profit / b) * 100) : 0;
+  hint.textContent = 'الربح ' + num(Math.round(profit * 100) / 100) + ' ' + CURRENCY + (b > 0 ? ' · هامش ' + pct + '%' : '');
+  hint.className = 'margin-hint' + (profit < 0 ? ' bad' : '');
+}
+
 function productFormSheet(id) {
   var p = id ? productById(id) : null;
   var isNew = !p;
@@ -979,10 +991,11 @@ function productFormSheet(id) {
   h += '</div>';
   h += '<div class="field-row">';
   h += '<div class="field" id="f-buy"><label for="i-buy">سعر الشراء</label>' +
-    '<input id="i-buy" type="number" inputmode="decimal" min="0" step="any" value="' + esc(p.buy) + '" placeholder="0">' +
+    '<input id="i-buy" type="number" inputmode="decimal" min="0" step="any" value="' + esc(p.buy) + '" placeholder="0" oninput="updateMargin()">' +
     '<span class="err">سعر غير صحيح</span></div>';
+  h += '<p class="margin-hint" id="margin-hint"></p>';
   h += '<div class="field" id="f-sell"><label for="i-sell">سعر البيع</label>' +
-    '<input id="i-sell" type="number" inputmode="decimal" min="0" step="any" value="' + esc(p.sell) + '" placeholder="0">' +
+    '<input id="i-sell" type="number" inputmode="decimal" min="0" step="any" value="' + esc(p.sell) + '" placeholder="0" oninput="updateMargin()">' +
     '<span class="err">سعر غير صحيح</span></div>';
   h += '</div>';
   h += '<div class="field" id="f-wholesale"><label for="i-wholesale">سعر الجملة (اختياري)</label>' +
