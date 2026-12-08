@@ -336,7 +336,7 @@ function reportsBreakdownHTML() {
 function viewMore() {
   var sh = openShift();
   var h = '';
-  h += '<div class="hello"><div><h1>المزيد</h1><div class="date">التقارير والوردية والإعدادات والنسخ الاحتياطي</div></div></div>';
+  h += '<div class="hello"><div><h1>المزيد</h1><div class="date">التقارير والوردية والإعدادات والنسخ الاحتياطي</div></div><button class="mini no" data-act="logout-admin">تسجيل خروج</button></div>';
 
   h += '<div class="card list">';
   h += '<button class="list-row" data-act="go-reports"><span class="thumb">' + icon('chart') + '</span>' +
@@ -1234,4 +1234,4 @@ function paymentSheet(customerId) {
     '<button class="btn btn-primary btn-block" data-act="save-payment" data-id="' + c.id + '">' + icon('check') + 'سجّل السداد</button>' +
     '<button class="btn btn-block" data-act="close-sheet">إلغاء</button></div>';
   openSheet(h, { window: true });
-                                 }
+}
