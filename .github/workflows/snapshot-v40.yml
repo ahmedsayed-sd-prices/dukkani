@@ -1,0 +1,30 @@
+name: snapshot-v40
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  snap:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Copy the v40 files into v40/
+        run: |
+          set -e
+          SHA=7c160fd7c325f06bb21a0dd877eb727f74158cb7
+          rm -rf /tmp/snap && mkdir -p /tmp/snap
+          git archive "$SHA" | tar -x -C /tmp/snap
+          mkdir -p v40
+          for f in index.html app.js app2.js app3.js app4.js styles.css fonts.css cairo-arabic.woff2 cairo-latin.woff2 manifest.webmanifest icon.svg icon-192.png icon-512.png icon-maskable-512.png icon-maskable.svg barcode.js scan.js sw.js assets.json README.md; do
+            cp "/tmp/snap/$f" "v40/$f"
+          done
+          ls -l v40
+          sha256sum v40/app4.js v40/sw.js v40/index.html
+      - name: Commit v40 snapshot
+        run: |
+          git config user.name "apk-bot"
+          git config user.email "apk-bot@users.noreply.github.com"
+          git add v40
+          if git diff --cached --quiet; then echo "no change"; else git commit -m "snapshot v40 under v40/ (from commit 7c160fd7)" && git push; fi
