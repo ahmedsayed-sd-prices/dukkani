@@ -53,6 +53,21 @@ function loadCart() {
   for (var k in c) { var n = Math.floor(Number(c[k])); if (n > 0 && productById(k)) out[k] = n; }
   return out;
 }
+var CODE_KEY = 'dukkani.customer.code.v1';
+function custCode() {
+  var c = null;
+  try { c = localStorage.getItem(CODE_KEY); } catch (e) {}
+  if (!c && db && db.settings && db.settings.custCode) c = db.settings.custCode;
+  if (!c || !/^\d{6}$/.test(c)) {
+    var n;
+    try { var b = new Uint32Array(1); crypto.getRandomValues(b); n = b[0] % 900000; } catch (e) { n = Math.floor(Math.random() * 900000); }
+    c = String(100000 + n);
+  }
+  try { if (localStorage.getItem(CODE_KEY) !== c) localStorage.setItem(CODE_KEY, c); } catch (e) {}
+  if (db && db.settings && db.settings.custCode !== c) { db.settings.custCode = c; saveDB(); }
+  return c;
+}
+function custCodeFmt(c) { return String(c).slice(0, 3) + ' ' + String(c).slice(3); }
 function custInfo() { var c = lsGet(CUST_KEY) || {}; return { name: c.name || '', phone: c.phone || '', note: c.note || '' }; }
 function maxQty(p) {
   if (isService(p)) return 99;
@@ -129,13 +144,14 @@ function sortChipsHTML() {
 }
 function renderUser() {
   if (!cartLoaded) { cartLoaded = true; guestCart = loadCart(); }
+  custCode();
   var main = document.getElementById('main');
   var nreq = (db.requests || []).length;
   var h = '';
   h += '<div class="net-bar" id="netbar"' + (navigator.onLine === false ? '' : ' hidden') + '>' + icon('offline') +
     '<span>مفيش إنترنت — تقدر تتصفح وتجهز سلتك، وواتساب بيحتاج نت للإرسال</span></div>';
   h += '<div class="guest-top"><span class="gt-name">' + esc(db.shop.name || '') + '</span>' +
-    (nreq ? '<button class="admin-link my-link" data-act="g-mine">' + icon('clock') + 'طلباتي</button>' : '') +
+    '<button class="admin-link my-link" data-act="g-mine">' + icon('clock') + 'طلباتي</button>' +
     '<button class="admin-link" data-act="g-admin" aria-label="دخول الإدارة">' + icon('gear') + 'الأدمن</button></div>';
   h += welcomeHTML();
   h += '<div class="search">' + icon('search') +
@@ -174,6 +190,7 @@ function cartSheet() {
       '<button data-act="g-minus2" data-id="' + l.id + '" aria-label="نقص">−</button></span></div>';
   });
   h += '</div>';
+  h += '<div class="my-code small"><span>كودك</span><b dir="ltr">' + custCodeFmt(custCode()) + '</b></div>';
   h += '<div class="cart-total"><span>الإجمالي</span><b>' + money0(guestTotal()) + '</b></div>';
   h += '<label class="fld"><span>اسمك</span><input id="c-name" type="text" autocomplete="name" value="' + esc(c.name) + '"></label>';
   h += '<label class="fld"><span>رقم تلفونك</span><input id="c-phone" type="tel" inputmode="tel" dir="ltr" autocomplete="tel" value="' + esc(c.phone) + '"></label>';
@@ -184,6 +201,7 @@ function cartSheet() {
 }
 function waOrderText(lines, c) {
   var t = 'طلب جديد من ' + (db.shop.name || '') + '\n';
+  t += 'كود الزبون: ' + custCode() + '\n';
   if (c.name) t += 'الاسم: ' + c.name + '\n';
   if (c.phone) t += 'التلفون: ' + c.phone + '\n';
   t += '\n';
@@ -213,7 +231,7 @@ function guestSubmit() {
   var url = 'https://wa.me/' + waNumber() + '?text=' + encodeURIComponent(waOrderText(lines, c));
   db.requests = db.requests || [];
   db.requests.push({
-    id: uid('r'), ts: Date.now(), name: c.name || g.name, phone: c.phone, note: c.note, items: lines,
+    id: uid('r'), ts: Date.now(), name: c.name || g.name, code: custCode(), phone: c.phone, note: c.note, items: lines,
     total: total, status: 'new', reply: ''
   });
   audit('guest-order', 'طلب من ' + (c.name || g.name) + ' · ' + money0(total));
@@ -230,7 +248,7 @@ var REQ_ST = { 'new': ['اتبعت للمحل', ''], accepted: ['المحل قب
 function myOrdersSheet() {
   var list = (db.requests || []).slice().sort(function (a, b) { return b.ts - a.ts; }).slice(0, 15);
   var h = sheetHead('طلباتي');
-  h += '<div class="sheet-body"><div class="card list">';
+  h += '<div class="sheet-body"><div class="my-code"><span>كودك عند المحل</span><b dir="ltr">' + custCodeFmt(custCode()) + '</b><small>قوله للمحل لو اتصلت أو راسلت. ما بيتغير إلا لو غيرت التلفون.</small></div><div class="card list">';
   if (!list.length) h += '<div class="list-row"><span class="grow"><span class="t">ما في طلبات بعد</span></span></div>';
   list.forEach(function (r) {
     var names = (r.items || []).map(function (i) { return i.name + ' ×' + num(i.qty); }).join('، ');
@@ -262,6 +280,7 @@ function reorder(id) {
 /* ---------- قسم طلبات العملاء في لوحة الإدارة ---------- */
 function reqContactHTML(r) {
   var t = [];
+  if (r.code) t.push('كود <b dir="ltr">' + esc(r.code) + '</b>');
   if (r.phone) t.push('<span dir="ltr">' + esc(r.phone) + '</span>');
   if (r.note) t.push(esc(r.note));
   return t.length ? '<span class="s">' + t.join(' · ') + '</span>' : '';
