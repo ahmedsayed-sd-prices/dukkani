@@ -1,13 +1,13 @@
 {
- "assets": "d743d8cf06be2e7a57bf82342193620cddd02e88631e4394ac9252034f643264",
+ "assets": "81b660293c173a91fec298c2d2c605603c0df496b8bc97f24c6971cb356fc647",
  "files": {
   "README.md": {
    "sha256": "3eaa30ce70c5105a8665effc180df92c093832ebdc612dd989abaef74098ee21",
    "size": 16464
   },
   "app.js": {
-   "sha256": "c1043c6615bfc1185e45804b3068568e312c6544b9e96807e96d627207568cd3",
-   "size": 72029
+   "sha256": "3af2cecc0dbecf92ffb08d7429a526de5805b2b2ec6ef091514fbc9e19d4c7cd",
+   "size": 72116
   },
   "app2.js": {
    "sha256": "19859b05e619fdd826d5c0831f616622166ec6eebfa9b4730bb5acf8a3454e3f",
@@ -18,12 +18,12 @@
    "size": 72233
   },
   "app4.js": {
-   "sha256": "5dc00fd82e679d555a42cc8f046f683956ddfa22d7e5bfb14ce3b5bc82530da5",
-   "size": 85703
+   "sha256": "b32208408615eb8e3eaea5cb761fcf72f5b9c0fa4ae2b47ddd9969540e518913",
+   "size": 99142
   },
   "app5.js": {
-   "sha256": "14fe07e5f3f9353b66178c7597deb61429fd469f31e9a25d43d4b25a4f6a68f8",
-   "size": 20846
+   "sha256": "e93b577e7ba46794889e2c63726df8dfbb5331140af99e1b81b05f295d380b4d",
+   "size": 21787
   },
   "barcode.js": {
    "sha256": "52e032534c3f98976ad95cb8c20baf80ed0cc83d42590602a8cf1db16e2e22ed",
@@ -54,8 +54,8 @@
    "size": 540
   },
   "index.html": {
-   "sha256": "e408a235ace09d37ecd5e33d24f6b26994451392260f19475e02fe3d3e72521f",
-   "size": 11426
+   "sha256": "d70155b350406b54cf663b1a1a313dd04c3c802247899df045a59ade1084fcc3",
+   "size": 11479
   },
   "manifest.webmanifest": {
    "sha256": "1a37ab83b19c32f65f31a4c25f1eef6c9ed9f999388eaf5ffdf8f226116852fb",
@@ -66,11 +66,11 @@
    "size": 395062
   },
   "styles.css": {
-   "sha256": "a2f6ad9279ca60776455570de3ccb6a985366329d03625e4c388886e6c6fd9e9",
-   "size": 81754
+   "sha256": "f92e4e0b7de1073f488f983190a9673f73b9c0af1a1f856434e7e0eaee52be09",
+   "size": 83382
   },
   "sw.js": {
-   "sha256": "a83534e0dd24d737df9b5521eceb8f1ddce8bcebfb0521dfaa1e9a624a88893f",
+   "sha256": "f07e196f60527799cf9f9514220897bc6c8af972e83f6a6b1cb5274e464094b9",
    "size": 2763
   }
  }
