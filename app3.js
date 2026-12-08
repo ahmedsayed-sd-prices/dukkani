@@ -219,7 +219,7 @@ function ledgerSheet(type, customerId) {
     '<input id="i-amount" type="number" inputmode="decimal" min="0" step="any" placeholder="0">' +
     '<span class="err">اكتب مبلغ صحيح</span></div>';
   h += '<div class="field"><label for="i-lnote">ملاحظة (اختياري)</label>' +
-    '<input id="i-lnote" placeholder="' + (isPay ? 'مثال: دفع نص المبلغ' : 'مثال: أسطوانة غاز') + '"></div>';
+    '<input id="i-lnote" placeholder="' + (isPay ? 'مثال: دفع نص المبلغ' : 'مثال: سكر وزيت') + '"></div>';
   h += '<button class="btn ' + (isPay ? 'btn-primary' : 'btn-danger') + ' btn-block" data-act="save-ledger" data-type="' + type + '" data-id="' + customerId + '">' + icon('check') + 'حفظ</button>';
   h += '</div>';
   openSheet(h);
