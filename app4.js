@@ -110,6 +110,7 @@ function userGridHTML() {
         '<span class="cc-state out">بلّغني</span></button>';
     }).join('') + '</div></div>';
   }
+  h += '<button class="btn btn-quiet btn-block ask-item" data-act="g-ask-item">' + icon('wa') + 'مش لاقي صنف في الكتالوج؟ اسأل المحل</button>';
   return h;
 }
 function userBarHTML() {
@@ -127,9 +128,16 @@ function renderUser() {
   h += '<p class="wa-note"><i class="wa-ico">' + icon('wa') + '</i>الطلب بيوصل للمحل على واتساب</p>';
   var __lu = (db.settings && db.settings.pricesUpdatedAt) || 0;
   if (__lu) h += '<p class="price-upd">آخر تحديث للأسعار: ' + arDateShort(__lu) + '</p>';
-  var __pend = (db.requests || []).filter(function (r) { return r.status === 'new' && (Date.now() - r.ts) < 86400000; }).slice(-1)[0];
+  var __pend = (db.requests || []).filter(function (r) { return (Date.now() - r.ts) < 86400000; }).slice(-1)[0];
   if (__pend) {
-    h += '<div class="pend-strip">' + icon('clock') + 'طلبك اللي بعتّه ' + arTime(__pend.ts) + ' عند المحل — قيد المراجعة</div>';
+    var __st = __pend.status || 'new';
+    var __cls = __st === 'accepted' ? ' ok' : (__st === 'rejected' ? ' bad' : (__st === 'delivered' ? ' done' : ''));
+    var __txt = __st === 'accepted' ? 'المحل قبل طلبك ' + arTime(__pend.ts) + ' — تقدر تمر تستلم'
+      : (__st === 'rejected' ? 'المحل رفض طلبك ' + arTime(__pend.ts) + ' — كلّم المحل'
+      : (__st === 'delivered' ? 'طلبك ' + arTime(__pend.ts) + ' اتسلّم — شكراً ليك'
+      : 'طلبك اللي بعتّه ' + arTime(__pend.ts) + ' عند المحل — قيد المراجعة'));
+    h += '<button class="pend-strip' + __cls + '" data-act="g-my-orders">' + icon('clock') + '<span>' + __txt +
+      (__pend.reply ? '<small>رد المحل: ' + esc(__pend.reply) + '</small>' : '') + '</span></button>';
   }
   var __lg = (db.settings && db.settings.lastGuestOrder) || null;
   if (__lg && __lg.items && __lg.items.length && !guestCount()) {
@@ -147,6 +155,7 @@ function renderUser() {
   if (window.__syncToTop) window.__syncToTop();
 }
 function render() {
+  if (!window.__abTick) { window.__abTick = 1; autoBackupTick(); }
   if (uiMode() === 'user') { renderUser(); return; }
   document.body.classList.remove('user-mode');
   renderAdmin();
@@ -195,6 +204,7 @@ function guestCartSheet() {
     });
     h += '</div>';
     h += '<div class="calc-line"><span>الإجمالي</span><b>' + money0(guestTotal()) + '</b></div>';
+    h += '<p class="muted gname-line">الطلب هيتسجل عند المحل باسم: <b>' + esc(guestProfile().name) + '</b></p>';
     h += '<div class="field"><label for="i-gnote">ملاحظة للمحل (اختياري)</label>' +
       '<textarea id="i-gnote" rows="2" placeholder="مثال: التوصيل بعد العصر">' + esc(guestNote) + '</textarea></div>';
     var __pu = (db.settings && db.settings.pricesUpdatedAt) || 0;
@@ -313,7 +323,9 @@ document.addEventListener('click', function (e) {
   var act = el.dataset.act, id = el.dataset.id || '';
   var mine = { 'g-add': 1, 'g-send': 1, 'g-clear': 1, 'g-admin': 1, 'pin-setup': 1, 'pin-login': 1,
     'req-ok': 1, 'req-no': 1, 'req-all': 1, 'mode-user': 1, 'mode-admin': 1,
-    'g-jump': 1, 'g-resend': 1, 'req-copy': 1, 'req-filter': 1, 'req-copy-all': 1, 'g-sub': 1, 'g-review': 1, 'g-empty': 1, 'g-ask': 1, 'g-again': 1, 'g-top': 1, 'g-share-list': 1, 'g-ask-q': 1, 'g-save-img': 1 };
+    'g-jump': 1, 'g-resend': 1, 'req-copy': 1, 'req-filter': 1, 'req-copy-all': 1, 'g-sub': 1, 'g-review': 1, 'g-empty': 1, 'g-ask': 1, 'g-again': 1, 'g-top': 1, 'g-share-list': 1, 'g-ask-q': 1, 'g-save-img': 1,
+    'g-my-orders': 1, 'g-ask-item': 1, 'quick-prices': 1, 'qp-save': 1, 'reply-q': 1, 'req-q-clear': 1, 'req-csv': 1,
+    'autobak-info': 1, 'autobak-restore': 1, 'autobak-do': 1 };
   if (!mine[act]) return;
   e.preventDefault(); e.stopPropagation();
   if (act === 'g-add') {
@@ -357,6 +369,31 @@ document.addEventListener('click', function (e) {
     var sq = (db.requests || []).filter(function (r) { return r.id === id; })[0];
     if (sq) orderBlob(sq).then(function (b) { if (b) { saveBlobAs(b, 'order-' + sq.id + '.png'); toast('حفظنا صورة الطلب', 'ok'); } });
   }
+  else if (act === 'g-my-orders') guestOrdersSheet();
+  else if (act === 'g-ask-item') {
+    var aq = 'السلام عليكم، بدور على صنف مش موجود في الكتالوج: ';
+    window.open('https://wa.me/' + waNumber() + '?text=' + encodeURIComponent(aq), '_blank');
+  }
+  else if (act === 'quick-prices') quickPricesSheet();
+  else if (act === 'qp-save') quickPricesSave();
+  else if (act === 'reply-q') {
+    var ri = document.getElementById('i-reply');
+    if (ri) { ri.value = el.dataset.t || ''; ri.focus(); }
+  }
+  else if (act === 'req-q-clear') { reqQ = ''; requestsSheet(); }
+  else if (act === 'req-csv') requestsCSV();
+  else if (act === 'autobak-info') {
+    if (!autoBackupAt()) { autoBackupTick(); }
+    var hh = sheetHead('النسخة الاحتياطية التلقائية');
+    hh += '<div class="sheet-body"><p class="muted" style="font-size:13.5px;text-align:center;line-height:1.8">' +
+      (autoBackupAt() ? 'آخر نسخة اتخدت ' + arDateShort(autoBackupAt()) + ' ' + arTime(autoBackupAt()) + '.' :
+        'ما في نسخة بعد — بتتعمل لوحدها كل 24 ساعة.') +
+      '<br>النسخة محفوظة على هذا الجهاز بس، ومش بترفع لأي مكان.</p>' +
+      '<button class="btn btn-quiet btn-block" data-act="close-sheet">تم</button></div>';
+    openSheet(hh);
+  }
+  else if (act === 'autobak-restore') autoBackupRestoreSheet();
+  else if (act === 'autobak-do') autoBackupRestore();
   else if (act === 'g-empty') { guestCart = {}; closeSheet(); render(); toast('فرّغنا السلة', 'ok'); }
   else if (act === 'g-send') guestSubmit();
   else if (act === 'g-clear') { guestQ = ''; render(); }
@@ -394,6 +431,16 @@ document.addEventListener('click', function (e) {
 
 document.addEventListener('input', function (e) {
   if (e.target && e.target.id === 'i-gnote') { guestNote = e.target.value; return; }
+  if (e.target && e.target.id === 'i-req-q') {
+    reqQ = e.target.value;
+    clearTimeout(window.__rqT);
+    window.__rqT = setTimeout(function () {
+      requestsSheet();
+      var ri = document.getElementById('i-req-q');
+      if (ri) { ri.focus(); ri.setSelectionRange(ri.value.length, ri.value.length); }
+    }, 180);
+    return;
+  }
   if (e.target && e.target.id === 'q-guest') {
     guestQ = e.target.value;
     clearTimeout(window.__gqT);
@@ -406,14 +453,26 @@ document.addEventListener('input', function (e) {
 });
 
 var reqFilter = 'all';
+var reqQ = '';
 function requestsSheet() {
   var all = (db.requests || []).slice().sort(function (a, b) { return b.ts - a.ts; });
-  var list = all.filter(function (r) { return reqFilter === 'all' || r.status === reqFilter; });
+  var qn = normAr(reqQ || '');
+  var list = all.filter(function (r) { return reqFilter === 'all' || r.status === reqFilter; })
+    .filter(function (r) {
+      if (!qn) return true;
+      var blob = normAr((r.name || '') + ' ' + (r.note || '') + ' ' + (r.reply || '') + ' ' +
+        (r.items || []).map(function (i) { return i.name; }).join(' '));
+      return blob.indexOf(qn) >= 0;
+    });
   var h = sheetHead('طلبات العملاء');
   h += '<div class="sheet-body">';
+  h += '<div class="search">' + icon('search') +
+    '<input id="i-req-q" type="search" placeholder="دوّر باسم العميل أو صنف أو ملاحظة" value="' + esc(reqQ) + '" autocomplete="off">' +
+    (reqQ ? '<button class="clr" data-act="req-q-clear" aria-label="مسح">' + icon('x') + '</button>' : '') + '</div>';
   if (all.filter(function (r) { return r.status === 'new'; }).length) {
     h += '<button class="btn btn-quiet btn-block" data-act="req-copy-all">' + icon('copy') + 'نسخ كل الطلبات الجديدة</button>';
   }
+  h += '<button class="btn btn-quiet btn-block" data-act="req-csv">' + icon('download') + 'تصدير الطلبات CSV</button>';
   h += '<div class="seg" role="group">' +
     '<button data-act="req-filter" data-val="all" aria-pressed="' + (reqFilter === 'all') + '">الكل (' + num(all.length) + ')</button>' +
     '<button data-act="req-filter" data-val="new" aria-pressed="' + (reqFilter === 'new') + '">جديد</button>' +
@@ -421,7 +480,7 @@ function requestsSheet() {
     '<button data-act="req-filter" data-val="rejected" aria-pressed="' + (reqFilter === 'rejected') + '">مرفوض</button>' +
     '<button data-act="req-filter" data-val="delivered" aria-pressed="' + (reqFilter === 'delivered') + '">مُسلَّم</button></div>';
   h += '<div class="card list">';
-  if (!list.length) h += '<div class="list-row"><span class="grow"><span class="t">ما في طلبات بعد</span></span></div>';
+  if (!list.length) h += '<div class="list-row"><span class="grow"><span class="t">' + (qn ? 'ما في طلب بالاسم ده' : 'ما في طلبات بعد') + '</span></span></div>';
   list.forEach(function (r) {
     var names = r.items.map(function (i) { return i.name + ' ×' + num(i.qty); }).join('، ');
     h += '<div class="list-row"><span class="grow"><span class="t">' + esc(r.name) + '</span>' +
@@ -503,6 +562,16 @@ function adminPrefsHTML() {
   h += '<button class="list-row" data-act="names-import"><span class="thumb">' + icon('upload') + '</span>' +
     '<span class="grow"><span class="t">استيراد أسماء أصناف</span><span class="s">الصق قائمة أسماء وتتضاف مرة واحدة</span></span>' +
     '<svg class="chev"><use href="#i-chev"/></svg></button>';
+  h += '<button class="list-row" data-act="quick-prices"><span class="thumb">' + icon('edit') + '</span>' +
+    '<span class="grow"><span class="t">تعديل أسعار سريع</span><span class="s">كل الأصناف في شاشة واحدة — عدّل واحفظ</span></span>' +
+    '<svg class="chev"><use href="#i-chev"/></svg></button>';
+  h += '<button class="list-row" data-act="autobak-info"><span class="thumb">' + icon('download') + '</span>' +
+    '<span class="grow"><span class="t">نسخة احتياطية تلقائية</span><span class="s">' +
+    (autoBackupAt() ? 'آخر نسخة ' + arDateShort(autoBackupAt()) + ' ' + arTime(autoBackupAt()) : 'بتتعمل لوحدها كل 24 ساعة') +
+    '</span></span></button>';
+  h += '<button class="list-row" data-act="autobak-restore"><span class="thumb">' + icon('upload') + '</span>' +
+    '<span class="grow"><span class="t">استعادة النسخة التلقائية</span><span class="s">ترجّع بيانات آخر نسخة تلقائية</span></span>' +
+    '<svg class="chev"><use href="#i-chev"/></svg></button>';
   h += '</div>';
   return h;
 }
@@ -525,6 +594,10 @@ function requestReplySheet(id) {
   if (!r) return;
   var h = sheetHead('رد على ' + r.name);
   h += '<div class="sheet-body">' +
+    '<div class="qr-chips">' +
+    ['الطلب جاهز، تعال استلم', 'بعد نص ساعة إن شاء الله', 'الصنف ده خلصان، بنبلغك أول ما يوصل'].map(function (t) {
+      return '<button type="button" class="qr-chip" data-act="reply-q" data-t="' + esc(t) + '">' + esc(t) + '</button>';
+    }).join('') + '</div>' +
     '<div class="field"><label for="i-reply">الرد (بيظهر للموظف، وبتقدر تبعته للعميل بنفسك)</label>' +
     '<input id="i-reply" value="' + esc(r.reply || '') + '" placeholder="مثال: الطلب جاهز، تعال بعد نص ساعة"></div>' +
     '<button class="btn btn-primary btn-block" data-act="req-reply-save" data-id="' + id + '">حفظ الرد</button>' +
@@ -536,6 +609,130 @@ function saveRequestReply(id) {
   (db.requests || []).forEach(function (r) { if (r.id === id) r.reply = v; });
   saveDB(); closeSheet(); render();
   toast('اتحفظ الرد', 'ok');
+}
+
+/* ---------- v48: طلباتي للزائر ---------- */
+function guestOrdersSheet() {
+  var list = (db.requests || []).slice().sort(function (a, b) { return b.ts - a.ts; }).slice(0, 12);
+  var h = sheetHead('طلباتي');
+  h += '<div class="sheet-body">';
+  if (!list.length) {
+    h += '<div class="card empty">' + icon('clock') + 'ما بعتّ ولا طلب لسه.</div>';
+  } else {
+    h += '<div class="card list">';
+    list.forEach(function (r) {
+      var names = (r.items || []).map(function (i) { return i.name + ' ×' + num(i.qty); }).join('، ');
+      var st = r.status || 'new';
+      var lbl = st === 'new' ? 'قيد المراجعة' : (st === 'accepted' ? 'مقبول' : (st === 'delivered' ? 'اتسلّم' : 'مرفوض'));
+      var cls = st === 'new' ? 'low' : (st === 'rejected' ? 'out' : 'ok');
+      h += '<div class="list-row"><span class="grow"><span class="t">' + arDateShort(r.ts) + ' ' + arTime(r.ts) + '</span>' +
+        '<span class="s">' + esc(names) +
+        (r.note ? '<br>ملاحظتك: ' + esc(r.note) : '') +
+        (r.reply ? '<br><b class="r-note">رد المحل: ' + esc(r.reply) + '</b>' : '') + '</span></span>' +
+        '<span class="end"><span class="amt">' + money0(r.total) + '</span>' +
+        '<span class="pill ' + cls + '">' + lbl + '</span></span></div>';
+    });
+    h += '</div>';
+  }
+  h += '<button class="btn btn-quiet btn-block" data-act="close-sheet">تم</button></div>';
+  openSheet(h);
+}
+
+/* ---------- v48: تعديل أسعار سريع ---------- */
+function quickPricesSheet() {
+  var list = db.products.slice().sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'ar'); });
+  var h = sheetHead('تعديل أسعار سريع');
+  h += '<div class="sheet-body">';
+  if (!list.length) {
+    h += '<div class="card empty">' + icon('box') + 'ما في أصناف بعد.</div>';
+  } else {
+    h += '<p class="muted" style="font-size:12.5px;text-align:center">عدّل سعر البيع في الخانات واحفظ مرة واحدة.</p>';
+    h += '<div class="card list">';
+    list.forEach(function (p) {
+      h += '<div class="list-row"><span class="grow"><span class="t">' + esc(p.name) + '</span>' +
+        '<span class="s">' + esc(p.unit || '') + (isService(p) ? ' · خدمة' : '') + '</span></span>' +
+        '<span class="end"><input class="qp-in" inputmode="decimal" data-qp="' + p.id + '" value="' + num(p.sell) + '"></span></div>';
+    });
+    h += '</div>';
+    h += '<button class="btn btn-primary btn-block" data-act="qp-save">حفظ الأسعار</button>';
+  }
+  h += '<button class="btn btn-quiet btn-block" data-act="close-sheet">إلغاء</button></div>';
+  openSheet(h);
+}
+function quickPricesSave() {
+  var ins = document.querySelectorAll('[data-qp]'), n = 0;
+  Array.prototype.forEach.call(ins, function (el) {
+    var p = productById(el.dataset.qp);
+    if (!p) return;
+    var v = Number(String(el.value).replace(/[^\d.]/g, ''));
+    if (!isFinite(v) || v < 0) return;
+    v = Math.round(v * 100) / 100;
+    if (v !== Math.round((Number(p.sell) || 0) * 100) / 100) { p.sell = v; n++; }
+  });
+  if (!n) { toast('ما في تغيير في الأسعار', 'ok'); return; }
+  db.settings.pricesUpdatedAt = Date.now();
+  audit('quick-prices', 'تعديل أسعار ' + n + ' صنف');
+  saveDB(); clearCaches(); closeSheet(); render();
+  toast('اتحدّثت أسعار ' + n + ' صنف', 'ok');
+}
+
+/* ---------- v48: نسخة احتياطية تلقائية ---------- */
+var AB_KEY = (typeof KEY === 'string' ? KEY : 'dukkani.db.v1') + '.autobak';
+function autoBackupAt() {
+  try { return Number(localStorage.getItem(AB_KEY + '.at') || 0) || 0; } catch (e) { return 0; }
+}
+function autoBackupTick() {
+  try {
+    if (Date.now() - autoBackupAt() < 86400000) return;
+    localStorage.setItem(AB_KEY, JSON.stringify(db));
+    localStorage.setItem(AB_KEY + '.at', String(Date.now()));
+  } catch (e) {}
+}
+function autoBackupRestoreSheet() {
+  var at = autoBackupAt();
+  var h = sheetHead('استعادة النسخة التلقائية');
+  h += '<div class="sheet-body">';
+  if (!at) {
+    h += '<div class="card empty">' + icon('download') + 'ما في نسخة تلقائية بعد.<br>بتتعمل لوحدها أول ما تفتح التطبيق.</div>';
+  } else {
+    h += '<p class="muted" style="font-size:13.5px;text-align:center;line-height:1.8">النسخة اللي عندنا من ' +
+      arDateShort(at) + ' ' + arTime(at) + '.<br>الاستعادة بترجّع الأصناف والمبيعات والطلبات زي ما كانوا وقتها.</p>';
+    h += '<button class="btn btn-primary btn-block" data-act="autobak-do">استعادة النسخة</button>';
+  }
+  h += '<button class="btn btn-quiet btn-block" data-act="close-sheet">إلغاء</button></div>';
+  openSheet(h);
+}
+function autoBackupRestore() {
+  var raw = null;
+  try { raw = localStorage.getItem(AB_KEY); } catch (e) {}
+  if (!raw) { toast('ما في نسخة تلقائية', 'err'); return; }
+  var d = null;
+  try { d = JSON.parse(raw); } catch (e) { d = null; }
+  if (!d || !d.products) { toast('النسخة التلقائية تالفة', 'err'); return; }
+  Object.keys(d).forEach(function (k) { db[k] = d[k]; });
+  if (!db.settings) db.settings = {};
+  saveDB(); clearCaches(); closeSheet(); render();
+  toast('رجّعنا بيانات ' + arDateShort(autoBackupAt()), 'ok');
+}
+
+/* ---------- v48: تصدير طلبات العملاء CSV ---------- */
+function requestsCSV() {
+  var rows = [['التاريخ', 'الاسم', 'الأصناف', 'الإجمالي', 'الحالة', 'ملاحظة العميل', 'رد المحل']];
+  (db.requests || []).slice().sort(function (a, b) { return a.ts - b.ts; }).forEach(function (r) {
+    rows.push([
+      arDateShort(r.ts) + ' ' + arTime(r.ts), r.name || '',
+      (r.items || []).map(function (i) { return i.name + ' x' + i.qty; }).join(' | '),
+      String(r.total || 0), r.status || 'new', r.note || '', r.reply || ''
+    ]);
+  });
+  var csv = '\ufeff' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
+  var blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'dukkani-requests-' + dayKey(Date.now()) + '.csv';
+  document.body.appendChild(a); a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  toast('نزّلنا ملف الطلبات', 'ok');
 }
 
 /* ---------- v38: الأكثر طلباً في الكتالوج ---------- */
@@ -683,7 +880,7 @@ function requestToInvoice(id) {
     subtotal: total, discount: 0, total: total, cost: cost, profit: Math.round((total - cost) * 100) / 100,
     pay: 'cash', customerId: null, paid: total, change: 0,
     shiftId: sh ? sh.id : '', userId: u.id || '', userName: u.name || '',
-    redeemPts: 0, redeemVal: 0, earnPts: 0, fromRequest: r.id, guestName: r.name
+    redeemPts: 0, redeemVal: 0, earnPts: 0, fromRequest: r.id, guestName: r.name, note: r.note || ''
   };
   db.sales.push(sale);
   items.forEach(function (it) {
@@ -761,6 +958,12 @@ function invoiceCanvas(s) {
   if (who) {
     x.fillStyle = '#5B6472'; x.font = '600 19px ' + F;
     x.fillText('العميل: ' + who, W - pad, y); y += 30;
+  }
+  if (s.note) {
+    var __nn = String(s.note);
+    if (__nn.length > 44) __nn = __nn.slice(0, 43) + '…';
+    x.fillStyle = '#C2542B'; x.font = '600 18px ' + F;
+    x.fillText('ملاحظة: ' + __nn, W - pad, y); y += 30;
   }
   if (s.pay === 'credit' && cust) {
     x.fillStyle = '#B42318'; x.font = '700 20px ' + F;
