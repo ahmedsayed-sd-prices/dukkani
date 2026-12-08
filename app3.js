@@ -1394,7 +1394,7 @@ function emptyDB() {
   return normalize({
     version: 2,
     sample: false,
-    shop: { name: (db && db.shop && db.shop.name) || DEFAULT_SHOP.name, phone: (db && db.shop && db.shop.phone) || DEFAULT_SHOP.phone },
+    shop: { name: (db && db.shop && db.shop.name) || '', phone: (db && db.shop && db.shop.phone) || '' },
     settings: { gasId: '', lowStockDefault: 5 },
     products: [], customers: [], sales: [], entries: [], orders: [], seq: { sale: 1 }
   });
