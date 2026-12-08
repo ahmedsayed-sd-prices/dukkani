@@ -1896,3 +1896,5 @@ a.mini { display: inline-flex; align-items: center; text-decoration: none; color
 .cat-grid.dense .cc-thumb { width: 30px; height: 30px; border-radius: 10px; }
 .cat-grid.dense .cc-name { font-size: 12.5px; }
 .cat-grid.dense .cc-price { font-size: 13px; }
+.cc-last { display: block; margin-top: 2px; font-size: 10.5px; color: var(--clay-d); font-weight: 700; }
+.cat-grid.dense .cc-last { font-size: 10px; }
