@@ -65,10 +65,14 @@ function guestLines() {
 
 /* ---------- الواجهة العامة ---------- */
 var guestQ = '';
+var guestCat = '';
 function userGridHTML() {
   var q = normAr(guestQ);
   var all = db.products.filter(function (p) { return p.available !== false; });
-  var list = all.filter(function (p) { return !q || normAr(p.name).indexOf(q) >= 0; });
+  var list = all.filter(function (p) {
+    if (guestCat && String(p.category || '') !== guestCat) return false;
+    return !q || normAr(p.name).indexOf(q) >= 0;
+  });
   if (!list.length) {
     return '<div class="card empty">' + icon('box') +
       (all.length ? 'ما في صنف بالاسم ده.' : 'المحل لسه ما أضاف أصناف.') +
@@ -98,6 +102,7 @@ function userGridHTML() {
   if (!q && typeof shopIsDevice === 'function' && shopIsDevice() && typeof catalogLink === 'function' && catalogLink()) {
     h += '<button class="share-list share-cat" data-act="g-share-cat">' + icon('share') + 'شارك الكتالوج مع زبون</button>';
   }
+  if (!q) h += catChipsHTML(guestCat, 'g-cat');
   if (q) h += '<p class="res-count">' + num(have.length + svcs.length + gone.length) + ' نتيجة لـ «' + esc(guestQ) + '»</p>';
   if (!q && (have.length || svcs.length || gone.length)) {
     h += '<div class="jump-row">';
