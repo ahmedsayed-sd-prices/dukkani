@@ -1835,3 +1835,9 @@ body.user-mode #main { padding-bottom: 96px; }
 .req-window { margin: 18px 0 14px; padding: 4px 12px 12px; border-radius: 20px; background: var(--clay-soft); border: 1px solid rgba(194,84,43,.28); }
 .req-window .h-sec { margin-top: 10px; }
 .req-window .card { margin-bottom: 0; }
+.req-window .list-row { flex-wrap: wrap; row-gap: 8px; align-items: flex-start; }
+.req-window .list-row .grow { flex: 1 1 0; min-width: 0; }
+.req-window .list-row .grow .t, .req-window .list-row .grow .s { white-space: normal; overflow: visible; text-overflow: clip; display: block; }
+.req-window .list-row .end { flex: 1 1 100%; display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
+.req-window .req-acts { margin-top: 0; flex-wrap: wrap; }
+.req-window .mini { height: 32px; padding: 0 11px; }
