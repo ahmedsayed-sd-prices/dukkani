@@ -614,6 +614,7 @@ function renderAdmin() {
     }, 2600);
   }
   markTabs();
+  if (typeof updateReqBadge === 'function') { try { updateReqBadge(); } catch (e) {} }
   if (routeChanged) window.scrollTo(0, 0);
   var t = document.getElementById('shopNameTop');
   if (t) t.textContent = db.shop.name || DEFAULT_SHOP.name;
