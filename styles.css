@@ -1849,3 +1849,4 @@ body.user-mode #main { padding-bottom: 96px; }
 .my-code small { flex: 1 1 100%; font-size: 11px; color: var(--muted); font-weight: 600; }
 .my-code.small { padding: 8px 12px; margin: 6px 0; }
 .my-code.small b { font-size: 16px; }
+.mine-row .pill { white-space: normal; text-align: center; max-width: 150px; line-height: 1.35; }
