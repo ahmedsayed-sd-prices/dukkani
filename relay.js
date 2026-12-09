@@ -47,10 +47,11 @@ var relayCatTs = 0;
 function relayApplyShop(j) {
   /* الزبون: اسم المحل ورقمه من صاحب المحل (عبر الكتالوج)، مش من التطبيق نفسه */
   try {
-    if (!j || !j.shop || typeof adminUnlocked === 'undefined' || adminUnlocked) return;
+    if (!j || !j.shop || j.shop.mine !== true || typeof adminUnlocked === 'undefined' || adminUnlocked) return;
     var nm = shopCleanName(j.shop.name), ph = shopCleanPhone(j.shop.phone);
     db.shop = db.shop || {};
-    if (db.shop.name !== nm || db.shop.phone !== ph || !db.shop.owned) { db.shop.name = nm; db.shop.phone = ph; db.shop.owned = true; saveDB(); return true; }
+    if (db.shop.mine) return;
+    if (db.shop.name !== nm || db.shop.phone !== ph || !db.shop.fromRelay) { db.shop.name = nm; db.shop.phone = ph; db.shop.fromRelay = true; saveDB(); return true; }
   } catch (e) {}
 }
 function relayPullCatalog(force) {
@@ -229,7 +230,7 @@ function relayAdminTick() {
         var a = document.activeElement;
         if (!(a && /^(INPUT|TEXTAREA)$/.test(a.tagName)) && !document.getElementById('sheet-root').children.length) render();
       }
-      var payload = relayCatalogPayload(), shopP = { name: shopCleanName(db.shop && db.shop.name), phone: shopCleanPhone(db.shop && db.shop.phone) }, h = JSON.stringify([payload, shopP]);
+      var payload = relayCatalogPayload(), shopP = { name: shopCleanName(db.shop && db.shop.name), phone: shopCleanPhone(db.shop && db.shop.phone), mine: !!(db.shop && db.shop.mine) }, h = JSON.stringify([payload, shopP]);
       if (h !== relayLastCat) {
         return relayFetch('/catalog', { admin: tok, body: { products: payload, shop: shopP } }).then(function (x) { if (x && x.ok) relayLastCat = h; });
       }
