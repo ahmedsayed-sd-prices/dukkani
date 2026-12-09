@@ -29,8 +29,7 @@ function cartBarHTML() {
   if (!lines.length) return heldBtn ? '<div class="held-strip">' + heldBtn + '</div>' : '';
   return '<div class="cartbar">' +
     '<button class="hold-btn" data-act="hold-cart">تعليق</button>' +
-    '<div class="tot"><b>' + money0(t.total) + '</b><span>' + lines.length + ' صنف' +
-    (t.disc ? ' · خصم ' + money0(t.disc) : ' · ربح ' + money0(t.profit)) + '</span></div>' +
+    '<div class="tot" data-act="cart-review" role="button" aria-label="راجع الفاتورة واحذف صنف"><b>' + money0(t.total) + '</b><span>' + lines.length + ' صنف · اضغط للمراجعة والحذف</span></div>' +
     '<button class="go" data-act="checkout">متابعة</button></div>';
 }
 
@@ -1053,7 +1052,7 @@ function checkoutSheet() {
       '<button data-act="cart-inc" data-key="' + esc(l.key) + '" aria-label="زيد">' + icon('plus') + '</button>' +
       '<span class="q">' + num(l.qty) + '<small>' + esc(l.unit) + '</small></span>' +
       '<button data-act="cart-dec" data-key="' + esc(l.key) + '" aria-label="أنقص">' + icon('minus') + '</button>' +
-      '</div></div>';
+      '</div><button class="rm-line" data-act="cart-rm" data-key="' + esc(l.key) + '" aria-label="احذف ' + esc(l.name) + '">' + icon('trash') + '<span>حذف</span></button></div>';
   });
   h += '<div class="payseg payseg-4">' +
     PAYS.map(function (p) {
@@ -1244,4 +1243,35 @@ function paymentSheet(customerId) {
     '<button class="btn btn-primary btn-block" data-act="save-payment" data-id="' + c.id + '">' + icon('check') + 'سجّل السداد</button>' +
     '<button class="btn btn-block" data-act="close-sheet">إلغاء</button></div>';
   openSheet(h, { window: true });
+}
+
+
+/* v61: مراجعة الفاتورة وحذف صنف من نفس مكان البيع السريع */
+function cartReviewSheet() {
+  var lines = cartLines();
+  if (!lines.length) { closeSheet(); return; }
+  var t = cartTotals();
+  var h = sheetHead('الفاتورة');
+  h += '<div class="sheet-body">';
+  lines.forEach(function (l) {
+    h += '<div class="citem"><div class="info"><div class="n">' + esc(l.name) + '</div>' +
+      '<div class="s">' + num(l.sell) + ' × ' + num(l.qty) + ' = ' + money0(l.sell * l.qty) + '</div></div>' +
+      '<div class="stepper">' +
+      '<button data-act="rv-inc" data-key="' + esc(l.key) + '" aria-label="زيد">' + icon('plus') + '</button>' +
+      '<span class="q">' + num(l.qty) + '<small>' + esc(l.unit) + '</small></span>' +
+      '<button data-act="rv-dec" data-key="' + esc(l.key) + '" aria-label="أنقص">' + icon('minus') + '</button>' +
+      '</div><button class="rm-line" data-act="rv-rm" data-key="' + esc(l.key) + '" aria-label="احذف ' + esc(l.name) + '">' + icon('trash') + '<span>حذف</span></button></div>';
+  });
+  h += '<div class="card" style="padding:12px;margin:10px 0;text-align:center"><b>' + money0(t.total) + '</b></div>';
+  h += '<button class="btn btn-primary btn-block" data-act="checkout">متابعة للدفع</button>';
+  h += '<button class="btn btn-quiet btn-block" data-act="close-sheet">رجوع للأصناف</button></div>';
+  openSheet(h);
+}
+function cartRemoveLine(key, again) {
+  if (cart[key] === undefined) return;
+  delete cart[key];
+  refreshCartBar();
+  try { render(); } catch (e) {}
+  if (!cartLines().length) { closeSheet(); toast('الفاتورة فاضية', ''); return; }
+  again();
 }
