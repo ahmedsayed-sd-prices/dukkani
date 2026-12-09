@@ -4,7 +4,7 @@
 var SY_KEY = NS + 'sync.v1';
 var SY_COLLS = { products: 'm', customers: 'm', orders: 'm', shifts: 'm', sales: 'l', entries: 'l', stockTakes: 'l', expenses: 'l' };
 var SY_DELTA = ['qty', 'points'];
-var SY_CFG_SET = ['lowStockDefault', 'loyalty', 'gasId', 'lang', 'shopNote'];
+var SY_CFG_SET = ['lowStockDefault', 'loyalty', 'gasId', 'lang', 'shopNote', 'customUnits'];
 var SY_ID = /^[A-Za-z0-9_.-]{1,64}$/;
 var syncSt = null, syRunning = null, syLast = { state: '', msg: '' }, syTimer = null, syChanged = false;
 
