@@ -640,6 +640,11 @@ document.addEventListener('click', function (e) {
     case 'add-cart': addToCart(id); break;
     case 'cart-inc': addLine(t.dataset.key || id); if (document.getElementById('sheet-root').classList.contains('open')) checkoutSheet(); break;
     case 'cart-dec': decCart(t.dataset.key || id); break;
+    case 'cart-review': cartReviewSheet(); break;
+    case 'cart-rm': cartRemoveLine(t.dataset.key || id, checkoutSheet); break;
+    case 'rv-rm': cartRemoveLine(t.dataset.key || id, cartReviewSheet); break;
+    case 'rv-inc': addLine(t.dataset.key || id); cartReviewSheet(); break;
+    case 'rv-dec': decCartQuiet(t.dataset.key || id); break;
     case 'pick-variant': addLine(lineKey(id, t.dataset.vid)); checkoutSheet(); break;
     case 'variants': variantsSheet(id); break;
     case 'new-variant': variantFormSheet(id, ''); break;
@@ -964,6 +969,14 @@ function addLine(key) {
   refreshSellCard(l.p.id);
 }
 
+function decCartQuiet(key) {
+  if (!cart[key]) return;
+  cart[key] -= 1;
+  if (cart[key] <= 0) delete cart[key];
+  refreshCartBar();
+  try { render(); } catch (e) {}
+  cartReviewSheet();
+}
 function decCart(key) {
   if (!cart[key]) return;
   cart[key] -= 1;
