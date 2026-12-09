@@ -122,7 +122,7 @@ function icon(id, cls) {
 
 /* ---------------- store ---------------- */
 
-var DEFAULT_SHOP = { name: 'السوق الصغير للتوفير', phone: '0123577469' };
+var DEFAULT_SHOP = { name: 'السوق الصغير للتوفير', phone: '' };
 var db = null;
 var cart = {};              // productId -> qty (session only)
 var ui = { q: '', filter: 'all', sellQ: '', debtTab: 'debts', debtQ: '', pay: 'cash', creditCustomer: '',
@@ -314,10 +314,10 @@ function contactBtnsHTML(phone) {
   var wa = p ? waNumber(p) : '';
   var off = !p || !wa;
   var out = '';
-  out += '<a class="act-btn' + (off ? ' is-off' : '') + '" href="' + (off ? '#' : 'https://wa.me/' + wa) + '"' +
+  out += '<a class="act-btn' + (off ? ' is-off' : '') + '" href="#"' +
     (off ? ' aria-disabled="true" tabindex="-1"' : ' target="_blank" rel="noopener"') +
     ' aria-label="واتساب">' + icon('wa') + '</a>';
-  out += '<a class="act-btn' + (off ? ' is-off' : '') + '" href="' + (off ? '#' : 'tel:' + p) + '"' +
+  out += '<a class="act-btn' + (off ? ' is-off' : '') + '" href="#"' +
     (off ? ' aria-disabled="true" tabindex="-1"' : '') +
     ' aria-label="اتصال">' + icon('phone') + '</a>';
   return out;
