@@ -287,6 +287,9 @@ function syncRun(reason) {
     if (syChanged) { syChanged = false; if (!syBusyUI()) { try { render(); } catch (e) { } } else syPendingRender = true; }
   }).catch(function (e) {
     syncSt.err = (e && e.code) || 'net';
+    /* v53: نفس الوقفة بتتسجل من مسار المزامنة كمان، عشان ما نضربش الخادم بمحاولات على الفاضي */
+    if (syncSt.err === 'locked') relayHoldSet(600000, 'locked');
+    else if (syncSt.err === 'bad') relayHoldSet(600000, 'bad');
     sySave();
     syStatus(syncSt.err === 'bad' ? 'bad' : (syncSt.err === 'locked' ? 'locked' : (syncSt.err === 'unclaimed' ? 'unclaimed' : 'offline')));
   }).then(function () { syRunning = null; syUnlease(); });
@@ -321,8 +324,8 @@ function syStatusText() {
   var s = syLast.state, st = syncSt, t = st.last ? arTime(st.last) : '';
   var conf = st.conf.length ? ' · ' + num(st.conf.length) + ' تعارض' : '';
   if (st.paused === 'mass') return 'المزامنة متوقفة: اتحذف عدد كبير من السجلات. اضغط للمراجعة';
-  if (s === 'bad') return 'مزامنة الدفاتر واقفة: المحل مربوط بكلمة سر غير اللي بتفتح بيها. اضغط هنا واربطه';
-  if (s === 'locked') return 'الخادم قفل المحاولات بعد محاولات كتير. المزامنة هترجع لوحدها بعد شوية';
+  if (s === 'bad') return 'مزامنة الدفاتر واقفة. اضغط هنا واكتب كلمة السر اللي بتفتح بيها الإدارة';
+  if (s === 'locked') return 'الخادم قفل المحاولات بعد محاولات كتير — بنحاول لوحدنا وهترجع بعد شوية';
   if (s === 'unclaimed') return 'المحل لسه مش مربوط. الدفاتر ما اتزامنتش';
   if (s === 'syncing') return 'جاري المزامنة…' + conf;
   if (s === 'offline') { var d = syCounts(); return 'في انتظار الاتصال' + (d ? ' · ' + num(d) + ' تغيير هيتبعت' : '') + (t ? ' · آخر مزامنة ' + t : '') + conf; }
@@ -352,7 +355,10 @@ function syncSheet() {
   if (!syncSt) syLoad();
   var st = syncSt;
   var h = sheetHead('مزامنة الدفاتر');
-  h += '<div class="sheet-body"><div class="card"><div class="s" style="padding:10px 12px">' + esc(syStatusText()) + '</div></div>';
+  var stxt = syStatusText();
+  if (syLast.state === 'bad') stxt = 'مزامنة الدفاتر واقفة — التطبيق جرّب كلمة السر اللي على الجهاز ده لوحده وما نفعتش.';
+  else if (syLast.state === 'locked') stxt = 'الخادم قفل المحاولات بعد محاولات كتير — بنحاول لوحدنا وهترجع بعد شوية.';
+  h += '<div class="sheet-body"><div class="card"><div class="s" style="padding:10px 12px">' + esc(stxt) + '</div></div>';
   h += '<button class="btn btn-primary btn-block" data-act="sync-now">زامن الآن</button>';
   if (syLast.state === 'bad' || syLast.state === 'locked') {
     h += '<button class="btn btn-quiet btn-block" data-act="x-shoplink">اربط المحل بكلمة السر</button>';
