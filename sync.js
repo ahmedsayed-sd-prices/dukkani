@@ -248,10 +248,13 @@ function syLease() {
 }
 var syTabId = Math.random().toString(36).slice(2);
 function syUnlease() { try { var o = JSON.parse(localStorage.getItem(SY_KEY + '.lease') || 'null'); if (o && o.id === syTabId) localStorage.removeItem(SY_KEY + '.lease'); } catch (e) {} }
+var SY_IDLE_PULL = 120000;
+function syDuePull() { if (!syncSt) syLoad(); return !syncSt.last || (Date.now() - syncSt.last) > SY_IDLE_PULL; }
 function syncRun(reason) {
   if (syRunning) return syRunning;
   if (typeof adminUnlocked === 'undefined' || !adminUnlocked || !relayTok) { syStatus('idle'); return Promise.resolve(); }
   if (!navigator.onLine) { syStatus('offline'); return Promise.resolve(); }
+  if (document.visibilityState === 'hidden') return Promise.resolve();
   var hold = relayHoldGet();
   if (hold) { syStatus(hold.why === 'locked' ? 'locked' : 'bad'); return Promise.resolve(); }
   if (!syLease()) return Promise.resolve();
@@ -288,8 +291,8 @@ function syncRun(reason) {
   }).catch(function (e) {
     syncSt.err = (e && e.code) || 'net';
     /* v53: نفس الوقفة بتتسجل من مسار المزامنة كمان، عشان ما نضربش الخادم بمحاولات على الفاضي */
-    if (syncSt.err === 'locked') relayHoldSet(600000, 'locked');
-    else if (syncSt.err === 'bad') relayHoldSet(600000, 'bad');
+    if (syncSt.err === 'locked') relayHoldFail('locked');
+    else if (syncSt.err === 'bad') relayHoldFail('bad');
     sySave();
     syStatus(syncSt.err === 'bad' ? 'bad' : (syncSt.err === 'locked' ? 'locked' : (syncSt.err === 'unclaimed' ? 'unclaimed' : 'offline')));
   }).then(function () { syRunning = null; syUnlease(); });
@@ -309,7 +312,7 @@ function sySchedule() {
     if (!syncSt) syLoad(); else syLoad();
     if (syScan()) { sySave(); syStatus(navigator.onLine ? 'syncing' : 'offline'); } else { sySave(); syStatus('paused'); }
     if (navigator.onLine && relayTok) syncRun('save');
-  }, 2000);
+  }, 3000);
 }
 
 /* ---- الحالة للمستخدم ---- */
@@ -333,19 +336,31 @@ function syStatusText() {
   var d2 = syCounts();
   return (d2 ? 'في انتظار الإرسال · ' + num(d2) + ' تغيير' : 'متزامن') + ' · آخر مزامنة ' + t + conf;
 }
-function syStatusHTML() {
-  if (typeof adminUnlocked === 'undefined' || !adminUnlocked) return '';
-  var warn = syLast.state === 'bad' || syLast.state === 'locked' || syLast.state === 'unclaimed' || (syncSt && syncSt.paused) || (syncSt && syncSt.conf && syncSt.conf.length);
-  return '<button class="sync-line' + (warn ? ' warn' : '') + '" data-act="sync-open"><span class="dot"></span><span class="tx">' + esc(syStatusText()) + '</span></button>';
+/* v54: مفيش أي كلام عن المزامنة في وشه — نقطة صغيرة ساكتة في الشريط العلوي بس،
+   والتفاصيل وزر الربط ما يظهروش غير لو هو دوس عليها بنفسه. */
+function syWarn() {
+  return syLast.state === 'bad' || syLast.state === 'locked' || syLast.state === 'unclaimed' ||
+    !!(syncSt && (syncSt.paused || (syncSt.conf && syncSt.conf.length)));
 }
-function syPaint() {
-  var els = document.querySelectorAll('.sync-line .tx');
-  var t = syStatusText();
-  for (var i = 0; i < els.length; i++) els[i].textContent = t;
-  var bs = document.querySelectorAll('.sync-line');
-  var warn = syLast.state === 'bad' || syLast.state === 'locked' || syLast.state === 'unclaimed' || (syncSt && (syncSt.paused || (syncSt.conf && syncSt.conf.length)));
-  for (var j = 0; j < bs.length; j++) bs[j].classList.toggle('warn', !!warn);
+function syDot() {
+  try {
+    var bar = document.querySelector('.topbar-in');
+    if (!bar) return;
+    var d = bar.querySelector('.sync-dot');
+    if (typeof adminUnlocked === 'undefined' || !adminUnlocked) { if (d) d.remove(); return; }
+    if (!d) {
+      d = document.createElement('button');
+      d.className = 'sync-dot';
+      d.setAttribute('data-act', 'sync-open');
+      d.setAttribute('aria-label', 'المزامنة');
+      var more = bar.querySelector('.topbar-more');
+      if (more) bar.insertBefore(d, more); else bar.appendChild(d);
+    }
+    d.className = 'sync-dot' + (syWarn() ? ' warn' : '');
+  } catch (e) {}
 }
+function syStatusHTML() { syDot(); return ''; }
+function syPaint() { syDot(); }
 function syFmt(v) {
   if (v === undefined || v === null || v === '') return '—';
   if (typeof v === 'object') { try { return JSON.stringify(v).slice(0, 120); } catch (e) { return '…'; } }
@@ -411,12 +426,19 @@ document.addEventListener('click', function (e) {
 
 /* ---- ربط بالواجهة ---- */
 (function () {
+  var _rd = render;
+  render = function () { var h = _rd.apply(this, arguments); try { syDot(); } catch (e) {} return h; };
   var _vh = viewHome;
-  viewHome = function () { return syStatusHTML() + _vh.apply(this, arguments); };
+  viewHome = function () { var h = _vh.apply(this, arguments); syDot(); return h; };
   var _vm = viewMore;
-  viewMore = function () { return syStatusHTML() + _vm.apply(this, arguments); };
+  viewMore = function () { var h = _vm.apply(this, arguments); syDot(); return h; };
   var _rat = relayAdminTick;
-  relayAdminTick = function () { return _rat.apply(this, arguments).then(function () { return syncRun('tick'); }, function () { return syncRun('tick'); }); };
+  /* v54: التيك ما يعملش مزامنة كاملة كل ٢٥ ثانية — بس لو فيه تغييرات مستنية أو فات دقيقتين */
+  relayAdminTick = function () {
+    return _rat.apply(this, arguments).then(function () {
+      try { if (syCounts() > 0 || syDuePull()) return syncRun('tick'); } catch (e) {}
+    }, function () {});
+  };
   window.addEventListener('online', function () { setTimeout(function () { syncRun('online'); }, 800); });
   window.addEventListener('offline', function () { syStatus('offline'); });
   document.addEventListener('focusout', function () { if (syPendingRender) setTimeout(function () { if (!syBusyUI()) { syPendingRender = false; try { render(); } catch (e) { } } }, 600); });
