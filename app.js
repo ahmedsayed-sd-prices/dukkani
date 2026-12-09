@@ -1529,4 +1529,4 @@ function cartTotals() {
   t.cost = Math.round(t.cost * 100) / 100;
   t.profit = Math.round((t.total - t.cost) * 100) / 100;
   return t;
-     }
+}
