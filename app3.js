@@ -227,14 +227,33 @@ function ledgerSheet(type, customerId) {
 
 /* ---- settings ---- */
 
+function saveShopInfo() {
+  if (!needPermission('settings', 'تعديل بيانات المحل')) return;
+  var nm = String(document.getElementById('i-shopname').value || '').trim().slice(0, 40);
+  var raw = String(document.getElementById('i-shopphone').value || '').trim();
+  var ph = raw ? shopCleanPhone(raw) : '';
+  var f = document.getElementById('f-shopphone');
+  if (raw && !ph) { if (f) f.classList.add('invalid'); return; }
+  if (f) f.classList.remove('invalid');
+  db.shop = db.shop || {};
+  db.shop.name = shopCleanName(nm);
+  db.shop.phone = ph;
+  saveDB();
+  closeSheet(); render();
+  toast('تم حفظ بيانات المحل', 'ok');
+}
+
 function settingsSheet() {
   var h = sheetHead('بيانات المحل');
   h += '<div class="sheet-body">';
-  h += '<div class="card" style="padding:2px 14px">';
-  h += '<div class="info-row"><span class="lbl">اسم المحل</span><span class="val">' + esc(db.shop.name) + '</span></div>';
-  h += '<div class="info-row"><span class="lbl">رقم الهاتف</span><span class="val iso" dir="ltr">' + esc(db.shop.phone || '—') + '</span></div>';
-  h += '</div>';
-  h += '<p class="muted" style="font-size:12.5px;text-align:center;line-height:1.7">الاسم والرقم ثابتين في هذا الإصدار، وبيظهروا في أعلى التطبيق وفي الإيصال المطبوع.</p>';
+  h += '<div class="field" id="f-shopname"><label for="i-shopname">اسم المحل</label>' +
+    '<input id="i-shopname" maxlength="40" value="' + esc(db.shop.name === DEFAULT_SHOP.name ? '' : db.shop.name) + '" placeholder="' + esc(DEFAULT_SHOP.name) + '" autocomplete="off">' +
+    '<span class="hint">بيظهر في أعلى التطبيق، وعند الزبون، وفي الفاتورة.</span></div>';
+  h += '<div class="field" id="f-shopphone"><label for="i-shopphone">رقم الهاتف</label>' +
+    '<input id="i-shopphone" type="tel" inputmode="tel" dir="ltr" maxlength="20" value="' + esc(db.shop.phone || '') + '" placeholder="09xxxxxxxx" autocomplete="off">' +
+    '<span class="hint">أزرار «اتصال» و«واتساب» بتظهر للزبون بس لما تكتب رقمك.</span>' +
+    '<span class="err">رقم غير صحيح، اكتب أرقام بس</span></div>';
+  h += '<button class="btn btn-primary btn-block" data-act="save-shop">' + icon('check') + 'حفظ</button>';
   h += '<p class="muted" style="font-size:12.5px;text-align:center">البيانات محفوظة على هذا الجهاز فقط.<br>خد نسخة احتياطية بين فترة وفترة.</p>';
   h += '</div>';
   openSheet(h);
@@ -890,6 +909,7 @@ document.addEventListener('click', function (e) {
 
     /* data */
     case 'settings': settingsSheet(); break;
+    case 'save-shop': saveShopInfo(); break;
     case 'save-settings': saveSettings(); break;
     case 'export': exportBackup(); break;
       db.settings.lastBackupTs = Date.now(); saveDB();
