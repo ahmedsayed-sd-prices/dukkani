@@ -128,13 +128,27 @@ function relayHoldGet() { try { var o = JSON.parse(localStorage.getItem(HOLD_KEY
 function relayHoldSet(ms, why) { try { localStorage.setItem(HOLD_KEY, JSON.stringify({ until: Date.now() + ms, why: why || 'bad' })); } catch (e) {} }
 function relayHoldClear() { try { localStorage.removeItem(HOLD_KEY); } catch (e) {} }
 
-var relayPinTok = null, relaySwitched = 0;
+/* v53: إصلاح ذاتي — بنجرّب كلمة السر اللي كتبها دلوقتي الأول، وبعدها التوكن المحفوظ،
+   كله في الخفاء. مفيش رسالة ولا شاشة ولا طلب من صاحب المحل وهو بيدخل الإدارة. */
+var relayPinTok = null, relayCands = [], relayCandI = 0;
+function relayCandsSet(derived) {
+  var saved = relayLinkGet(), out = [];
+  if (derived) out.push(derived);
+  if (saved && saved !== derived) out.push(saved);
+  relayCands = out; relayCandI = 0;
+  return out;
+}
 function relayAdminStart(pw) {
-  try { relayPinTok = pinDigest(String(pw), 'dukkani-orders-v1'); } catch (e) { relayPinTok = null; }
-  relaySwitched = 0;
-  relayTok = relayLinkGet() || relayPinTok;
+  var derived = null;
+  try { derived = pinDigest(String(pw), 'dukkani-orders-v1'); } catch (e) { derived = null; }
+  relayPinTok = derived;
+  relayTok = relayCandsSet(derived)[0] || null;
   relayState = ''; relayLastCat = '';
-  if (relayTok) relayAdminTick();
+  /* كلمة سر مكتوبة بإيده = محاولة جديدة: نلغي وقفة «الكلمة مش مطابقة» ونجرّب فوراً.
+     وقفة «الخادم قفل المحاولات» بتفضل شغالة لحد ما تنتهي لوحدها. */
+  var h0 = relayHoldGet();
+  if (h0 && h0.why !== 'locked') relayHoldClear();
+  if (relayTok && !relayHoldGet()) relayAdminTick();
 }
 function relayWarn(key, msg) { if (!relayWarned[key]) { relayWarned[key] = 1; toast(msg, 'err'); } }
 function relayCatalogPayload() {
@@ -158,16 +172,17 @@ function relayAdminTick() {
       });
     }
     if (j.__status === 403) {
-      if (j.error === 'locked') { relayState = 'locked'; relayHoldSet(600000, 'locked'); relayWarn('locked', 'الخادم قفل المحاولات بعد محاولات كتير — المزامنة هترجع لوحدها بعد شوية'); }
-      else if (!relaySwitched && relayPinTok && relayTok !== relayPinTok) {
-        /* التوكن المحفوظ ممكن يكون قديم (المحل اتربط من جديد): جرّب كلمة السر الحالية مرة واحدة قبل ما نعلن مشكلة */
-        relaySwitched = 1; relayTok = relayPinTok; setTimeout(relayAdminTick, 800); return;
+      if (j.error !== 'locked' && relayCandI + 1 < relayCands.length) {
+        /* التوكن ده ما نفعش: جرّب التاني المحفوظ بهدوء قبل ما نعلن أي مشكلة */
+        relayCandI++; relayTok = relayCands[relayCandI];
+        setTimeout(relayAdminTick, 500); return;
       }
-      else { relayState = 'bad'; relayHoldSet(600000, 'bad'); relayWarn('bad', 'مزامنة المحل واقفة — المحل مربوط بكلمة سر غير اللي بتفتح بيها. اربطه من «مزامنة الدفاتر»'); }
+      if (j.error === 'locked') { relayState = 'locked'; relayHoldSet(600000, 'locked'); }
+      else { relayState = 'bad'; relayHoldSet(600000, 'bad'); }
       return;
     }
     if (!j.orders) return;
-    relayState = 'ok'; relayLinkSet(tok); relayHoldClear();
+    relayState = 'ok'; relayLinkSet(tok); relayHoldClear(); relayCands = [tok]; relayCandI = 0;
     var added = 0;
     db.requests = db.requests || [];
     j.orders.forEach(function (o) {
@@ -208,7 +223,7 @@ function relayLinkTry(pw) {
   try { t = pinDigest(String(pw), 'dukkani-orders-v1'); } catch (e) { t = null; }
   if (!t) return Promise.resolve('net');
   return relayFetch('/orders?since=0', { admin: t }, 9000).then(function (j) {
-    if (j && j.orders) { relayTok = t; relayLinkSet(t); relayHoldClear(); relayState = 'ok'; try { adminSessSave(t); } catch (e) {} return 'ok'; }
+    if (j && j.orders) { relayTok = t; relayCands = [t]; relayCandI = 0; relayLinkSet(t); relayHoldClear(); relayState = 'ok'; try { adminSessSave(t); } catch (e) {} return 'ok'; }
     if (j && j.__status === 409) return 'unclaimed';
     if (j && j.__status === 403) return (j.error === 'locked') ? 'locked' : 'bad';
     return 'net';
@@ -256,8 +271,7 @@ document.addEventListener('visibilitychange', function () { if (document.visibil
 (function () {
   var s = adminSessRead();
   var _sl = relayLinkGet();
-  if (_sl) relayTok = _sl;
-  else if (s && s.tok && /^[0-9a-f]{64}$/.test(s.tok)) relayTok = s.tok;
-  if (relayTok) setTimeout(relayAdminTick, 1200);
+  var _t = _sl || (s && /^[0-9a-f]{64}$/.test(s.tok || '') ? s.tok : null);
+  if (_t) { relayTok = _t; relayCands = [_t]; relayCandI = 0; setTimeout(relayAdminTick, 1200); }
 })();
 setTimeout(function () { relayCid(); relayPullCatalog(); relayFlush().then(relayMine); }, 900);
