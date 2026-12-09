@@ -27,12 +27,13 @@ function syInitU(r) { return Number(r && (r.ts || r.createdAt || r.openedAt)) ||
 function syCfgGet() {
   var st = {};
   SY_CFG_SET.forEach(function (k) { if (db.settings && db.settings[k] !== undefined) st[k] = db.settings[k]; });
-  return { shop: { name: (db.shop && db.shop.name) || '', phone: (db.shop && db.shop.phone) || '' }, settings: st };
+  var mine = !!(db.shop && db.shop.mine);
+  return { shop: mine ? { name: db.shop.name || '', phone: db.shop.phone || '', mine: true } : { name: '', phone: '' }, settings: st };
 }
 function syCfgPut(v) {
   if (!v) return;
   db.shop = db.shop || {};
-  if (v.shop) { if (v.shop.name) db.shop.name = shopCleanName(v.shop.name); if (v.shop.phone !== undefined) db.shop.phone = shopCleanPhone(v.shop.phone); }
+  if (v.shop && v.shop.mine === true) { if (v.shop.name) db.shop.name = shopCleanName(v.shop.name); if (v.shop.phone !== undefined) db.shop.phone = shopCleanPhone(v.shop.phone); db.shop.mine = true; delete db.shop.fromRelay; }
   db.settings = db.settings || {};
   SY_CFG_SET.forEach(function (k) { if (v.settings && v.settings[k] !== undefined) db.settings[k] = v.settings[k]; });
 }
