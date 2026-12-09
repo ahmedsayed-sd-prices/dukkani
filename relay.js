@@ -251,6 +251,23 @@ function relayMarkDirty(id) {
     _pl();
     if (adminUnlocked) { relayAdminStart(v); adminSessSave(relayTok); }
   };
+  /* v56: لو كلمة سر الإدارة اتغيرت، ربط المحل بينتقل للتوكن الجديد في نفس اللحظة،
+     عشان المزامنة ما تفضلش معلّقة على كلمة سر قديمة. من غير أي رسالة ولا خطوة زيادة. */
+  var _pc = pinChange;
+  pinChange = function () {
+    var o = (document.getElementById('pc0') || {}).value || '';
+    var n = (document.getElementById('pc1') || {}).value || '';
+    _pc();
+    if (!n || n === o) return;
+    var ok = false; try { ok = pinVerify(n); } catch (e) { ok = false; }
+    if (!ok) return;
+    var oldT = null, newT = null;
+    try { oldT = pinDigest(o, 'dukkani-orders-v1'); newT = pinDigest(n, 'dukkani-orders-v1'); } catch (e) { return; }
+    if (!oldT || !newT || oldT === newT) return;
+    relayFetch('/rebind', { body: { old: oldT, new: newT } }).then(function (r) {
+      if (r && r.ok) { relayTok = newT; relayCands = [newT]; relayCandI = 0; relayLinkSet(newT); relayHoldOk(); relayHoldClear(); relayState = 'ok'; }
+    }).catch(function () {});
+  };
   var _la = logoutAdmin;
   logoutAdmin = function () {
     if (relayTok) { var t = relayTok; relayAdminTick(); setTimeout(function () { if (relayTok === t) relayTok = null; }, 5000); }
