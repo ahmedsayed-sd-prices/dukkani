@@ -261,7 +261,7 @@ function saveShopInfo() {
   db.shop = db.shop || {};
   db.shop.name = shopCleanName(nm);
   db.shop.phone = ph;
-  db.shop.owned = true;
+  db.shop.mine = true; delete db.shop.fromRelay;
   saveDB();
   closeSheet(); render();
   toast('تم حفظ بيانات المحل', 'ok');
