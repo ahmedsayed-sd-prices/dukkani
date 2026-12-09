@@ -127,6 +127,14 @@ function relayLinkSet(t) { try { if (/^[0-9a-f]{64}$/.test(t || '')) localStorag
 function relayHoldGet() { try { var o = JSON.parse(localStorage.getItem(HOLD_KEY) || 'null'); return (o && o.until > Date.now()) ? o : null; } catch (e) { return null; } }
 function relayHoldSet(ms, why) { try { localStorage.setItem(HOLD_KEY, JSON.stringify({ until: Date.now() + ms, why: why || 'bad' })); } catch (e) {} }
 function relayHoldClear() { try { localStorage.removeItem(HOLD_KEY); } catch (e) {} }
+/* v54: وقفة بتطول لو المشكلة بتتكرر — ١٠، ٢٠، ٤٠، ٦٠ دقيقة — عشان ما نحرقش محاولات الخادم */
+var FAIL_KEY = 'dukkani.relayfails.v1';
+function relayHoldFail(why) {
+  var n = 1;
+  try { n = (Number(localStorage.getItem(FAIL_KEY)) || 0) + 1; localStorage.setItem(FAIL_KEY, String(n)); } catch (e) {}
+  relayHoldSet(Math.min(60, 10 * Math.pow(2, n - 1)) * 60000, why);
+}
+function relayHoldOk() { try { localStorage.removeItem(FAIL_KEY); } catch (e) {} }
 
 /* v53: إصلاح ذاتي — بنجرّب كلمة السر اللي كتبها دلوقتي الأول، وبعدها التوكن المحفوظ،
    كله في الخفاء. مفيش رسالة ولا شاشة ولا طلب من صاحب المحل وهو بيدخل الإدارة. */
@@ -166,7 +174,7 @@ function relayAdminTick() {
   return relayFetch('/orders?since=0', { admin: tok }).then(function (j) {
     if (j.__status === 409) {
       return relayFetch('/claim', { body: { token: tok } }).then(function (c) {
-        if (c && c.ok) { relayState = 'ok'; relayLinkSet(tok); relayHoldClear(); toast('اتربط المحل بالزباين', 'ok'); setTimeout(relayAdminTick, 600); return; }
+        if (c && c.ok) { relayState = 'ok'; relayLinkSet(tok); relayHoldClear(); relayHoldOk(); setTimeout(relayAdminTick, 600); return; }
         relayState = 'unarmed';
         relayWarn('unarmed', 'ربط الزباين لسه مش متفعل — كلم الدعم');
       });
@@ -177,12 +185,12 @@ function relayAdminTick() {
         relayCandI++; relayTok = relayCands[relayCandI];
         setTimeout(relayAdminTick, 500); return;
       }
-      if (j.error === 'locked') { relayState = 'locked'; relayHoldSet(600000, 'locked'); }
-      else { relayState = 'bad'; relayHoldSet(600000, 'bad'); }
+      if (j.error === 'locked') { relayState = 'locked'; relayHoldFail('locked'); }
+      else { relayState = 'bad'; relayHoldFail('bad'); }
       return;
     }
     if (!j.orders) return;
-    relayState = 'ok'; relayLinkSet(tok); relayHoldClear(); relayCands = [tok]; relayCandI = 0;
+    relayState = 'ok'; relayLinkSet(tok); relayHoldClear(); relayHoldOk(); relayCands = [tok]; relayCandI = 0;
     var added = 0;
     db.requests = db.requests || [];
     j.orders.forEach(function (o) {
@@ -223,7 +231,7 @@ function relayLinkTry(pw) {
   try { t = pinDigest(String(pw), 'dukkani-orders-v1'); } catch (e) { t = null; }
   if (!t) return Promise.resolve('net');
   return relayFetch('/orders?since=0', { admin: t }, 9000).then(function (j) {
-    if (j && j.orders) { relayTok = t; relayCands = [t]; relayCandI = 0; relayLinkSet(t); relayHoldClear(); relayState = 'ok'; try { adminSessSave(t); } catch (e) {} return 'ok'; }
+    if (j && j.orders) { relayTok = t; relayCands = [t]; relayCandI = 0; relayLinkSet(t); relayHoldClear(); relayHoldOk(); relayState = 'ok'; try { adminSessSave(t); } catch (e) {} return 'ok'; }
     if (j && j.__status === 409) return 'unclaimed';
     if (j && j.__status === 403) return (j.error === 'locked') ? 'locked' : 'bad';
     return 'net';
