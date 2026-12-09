@@ -118,8 +118,21 @@ function relayMine() {
 
 /* ---------- الإدارة ---------- */
 var relayTok = null, relayState = '', relayLastCat = '', relayBusy = false, relayWarned = {};
+
+/* v52: توكن ربط المحل محفوظ لوحده، عشان كلمة السر اللي بتفتح الإدارة على الجهاز ده
+   ما تكونش شرط لمزامنة الدفاتر. بيتحفظ أول مرة المحل يتزامن صح، وأي ربط ناجح بيحدّثه. */
+var SL_KEY = 'dukkani.shoplink.v1', HOLD_KEY = 'dukkani.relayhold.v1';
+function relayLinkGet() { try { var o = JSON.parse(localStorage.getItem(SL_KEY) || 'null'); return (o && /^[0-9a-f]{64}$/.test(o.tok || '')) ? o.tok : null; } catch (e) { return null; } }
+function relayLinkSet(t) { try { if (/^[0-9a-f]{64}$/.test(t || '')) localStorage.setItem(SL_KEY, JSON.stringify({ tok: t, t: Date.now() })); } catch (e) {} }
+function relayHoldGet() { try { var o = JSON.parse(localStorage.getItem(HOLD_KEY) || 'null'); return (o && o.until > Date.now()) ? o : null; } catch (e) { return null; } }
+function relayHoldSet(ms, why) { try { localStorage.setItem(HOLD_KEY, JSON.stringify({ until: Date.now() + ms, why: why || 'bad' })); } catch (e) {} }
+function relayHoldClear() { try { localStorage.removeItem(HOLD_KEY); } catch (e) {} }
+
+var relayPinTok = null, relaySwitched = 0;
 function relayAdminStart(pw) {
-  try { relayTok = pinDigest(String(pw), 'dukkani-orders-v1'); } catch (e) { relayTok = null; }
+  try { relayPinTok = pinDigest(String(pw), 'dukkani-orders-v1'); } catch (e) { relayPinTok = null; }
+  relaySwitched = 0;
+  relayTok = relayLinkGet() || relayPinTok;
   relayState = ''; relayLastCat = '';
   if (relayTok) relayAdminTick();
 }
@@ -133,18 +146,28 @@ function relayCatalogPayload() {
 function relayAdminTick() {
   var tok = relayTok;
   if (!tok || relayBusy || !navigator.onLine) return Promise.resolve();
+  var hold = relayHoldGet();
+  if (hold) { relayState = hold.why; return Promise.resolve(); }
   relayBusy = true;
   return relayFetch('/orders?since=0', { admin: tok }).then(function (j) {
     if (j.__status === 409) {
       return relayFetch('/claim', { body: { token: tok } }).then(function (c) {
-        if (c && c.ok) { relayState = 'ok'; toast('اتربط المحل بالزباين', 'ok'); setTimeout(relayAdminTick, 600); return; }
+        if (c && c.ok) { relayState = 'ok'; relayLinkSet(tok); relayHoldClear(); toast('اتربط المحل بالزباين', 'ok'); setTimeout(relayAdminTick, 600); return; }
         relayState = 'unarmed';
         relayWarn('unarmed', 'ربط الزباين لسه مش متفعل — كلم الدعم');
       });
     }
-    if (j.__status === 403) { relayState = 'bad'; relayWarn('bad', 'كلمة السر دي مختلفة عن اللي اتربط بيها المحل — طلبات الزباين من التليفونات التانية ما بتظهرش'); return; }
+    if (j.__status === 403) {
+      if (j.error === 'locked') { relayState = 'locked'; relayHoldSet(600000, 'locked'); relayWarn('locked', 'الخادم قفل المحاولات بعد محاولات كتير — المزامنة هترجع لوحدها بعد شوية'); }
+      else if (!relaySwitched && relayPinTok && relayTok !== relayPinTok) {
+        /* التوكن المحفوظ ممكن يكون قديم (المحل اتربط من جديد): جرّب كلمة السر الحالية مرة واحدة قبل ما نعلن مشكلة */
+        relaySwitched = 1; relayTok = relayPinTok; setTimeout(relayAdminTick, 800); return;
+      }
+      else { relayState = 'bad'; relayHoldSet(600000, 'bad'); relayWarn('bad', 'مزامنة المحل واقفة — المحل مربوط بكلمة سر غير اللي بتفتح بيها. اربطه من «مزامنة الدفاتر»'); }
+      return;
+    }
     if (!j.orders) return;
-    relayState = 'ok';
+    relayState = 'ok'; relayLinkSet(tok); relayHoldClear();
     var added = 0;
     db.requests = db.requests || [];
     j.orders.forEach(function (o) {
@@ -178,6 +201,18 @@ function relayAdminTick() {
       }
     });
   }).catch(function () {}).then(function () { relayBusy = false; });
+}
+/* v52: ربط المحل بكلمة السر — محاولة واحدة بس، وبعد النجاح بنحفظ التوكن ونكمّل مزامنة. */
+function relayLinkTry(pw) {
+  var t = null;
+  try { t = pinDigest(String(pw), 'dukkani-orders-v1'); } catch (e) { t = null; }
+  if (!t) return Promise.resolve('net');
+  return relayFetch('/orders?since=0', { admin: t }, 9000).then(function (j) {
+    if (j && j.orders) { relayTok = t; relayLinkSet(t); relayHoldClear(); relayState = 'ok'; try { adminSessSave(t); } catch (e) {} return 'ok'; }
+    if (j && j.__status === 409) return 'unclaimed';
+    if (j && j.__status === 403) return (j.error === 'locked') ? 'locked' : 'bad';
+    return 'net';
+  }, function () { return 'net'; });
 }
 function relayMarkDirty(id) {
   (db.requests || []).forEach(function (r) { if (r.id === id && (r.synced || r.viaRelay)) r.relayDirty = true; });
@@ -220,6 +255,9 @@ document.addEventListener('visibilitychange', function () { if (document.visibil
 /* v46: الجلسة المحفوظة: نرجّع توكن الربط من غير ما نطلب الباسورد */
 (function () {
   var s = adminSessRead();
-  if (s && s.tok && /^[0-9a-f]{64}$/.test(s.tok)) { relayTok = s.tok; setTimeout(relayAdminTick, 1200); }
+  var _sl = relayLinkGet();
+  if (_sl) relayTok = _sl;
+  else if (s && s.tok && /^[0-9a-f]{64}$/.test(s.tok)) relayTok = s.tok;
+  if (relayTok) setTimeout(relayAdminTick, 1200);
 })();
 setTimeout(function () { relayCid(); relayPullCatalog(); relayFlush().then(relayMine); }, 900);
