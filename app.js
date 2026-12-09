@@ -122,7 +122,12 @@ function icon(id, cls) {
 
 /* ---------------- store ---------------- */
 
-var DEFAULT_SHOP = { name: 'السوق الصغير للتوفير', phone: '' };
+var DEFAULT_SHOP = { name: 'محلّك', phone: '' };
+/* v62: قيم قديمة كانت بتتحط تلقائياً — مش بتاعة صاحب المحل، فنعتبرها فاضية */
+var SHOP_OLD_NAMES = ['السوق الصغير للتوفير', 'دكان النيل', 'دكاني'];
+var SHOP_OLD_PHONES = ['0123577469', '+249910001001'];
+function shopCleanName(n) { n = String(n || '').trim(); return (!n || SHOP_OLD_NAMES.indexOf(n) >= 0) ? DEFAULT_SHOP.name : n.slice(0, 40); }
+function shopCleanPhone(p) { p = String(p || '').replace(/[\s\-()]/g, ''); return (SHOP_OLD_PHONES.indexOf(p) >= 0 || !/^\+?\d{7,15}$/.test(p)) ? '' : p; }
 var db = null;
 var cart = {};              // productId -> qty (session only)
 var ui = { q: '', filter: 'all', sellQ: '', debtTab: 'debts', debtQ: '', pay: 'cash', creditCustomer: '',
@@ -160,9 +165,9 @@ function loadDB() {
   adoptLegacyIfAny();
   /* اسم الدكان الافتراضي الجديد + رقم الهاتف (مرة واحدة، ولو المستخدم ما غيّرهاش) */
   if (!db.shop) db.shop = {};
-  /* اسم المحل والرقم ثابتين في هذا الإصدار (زي إيكو) */
-  db.shop.name = DEFAULT_SHOP.name;
-  db.shop.phone = DEFAULT_SHOP.phone;
+  /* v62: اسم المحل ورقمه بيحددهم صاحب المحل؛ القيم القديمة التلقائية بتتشال */
+  db.shop.name = shopCleanName(db.shop.name);
+  db.shop.phone = shopCleanPhone(db.shop.phone);
   (db.customers || []).forEach(function (c) { if (!c.code) c.code = nextCustomerCode(); });
   saveDB();
 }
@@ -189,8 +194,8 @@ function hasRecords(d) {
   var sh = d.shop || {};
   var nm = String(sh.name || '').trim();
   var ph = String(sh.phone || '').trim();
-  if (nm && nm !== 'دكان النيل' && nm !== 'دكاني') return true;
-  if (ph && ph !== '+249910001001') return true;
+  if (nm && nm !== DEFAULT_SHOP.name && SHOP_OLD_NAMES.indexOf(nm) < 0) return true;
+  if (ph && SHOP_OLD_PHONES.indexOf(ph) < 0) return true;
   return false;
 }
 
@@ -314,16 +319,16 @@ function contactBtnsHTML(phone) {
   var wa = p ? waNumber(p) : '';
   var off = !p || !wa;
   var out = '';
-  out += '<a class="act-btn' + (off ? ' is-off' : '') + '" href="#"' +
+  out += '<a class="act-btn' + (off ? ' is-off' : '') + '" href="' + (off ? '#' : 'https://wa.me/' + wa) + '"' +
     (off ? ' aria-disabled="true" tabindex="-1"' : ' target="_blank" rel="noopener"') +
     ' aria-label="واتساب">' + icon('wa') + '</a>';
-  out += '<a class="act-btn' + (off ? ' is-off' : '') + '" href="#"' +
+  out += '<a class="act-btn' + (off ? ' is-off' : '') + '" href="' + (off ? '#' : 'tel:' + p) + '"' +
     (off ? ' aria-disabled="true" tabindex="-1"' : '') +
     ' aria-label="اتصال">' + icon('phone') + '</a>';
   return out;
 }
 
-/* رقم واتساب بالصيغة الدولية: 0123577469 -> 249123577469 */
+/* رقم واتساب بالصيغة الدولية: 09xxxxxxxx -> 2499xxxxxxxx */
 function waNumber(raw) {
   var d = String(raw || '').replace(/\D/g, '');
   if (!d) return '';
@@ -392,8 +397,8 @@ function legacyCounts(d) {
 function normalize(d) {
   d = d || {};
   d.version = 2;
-  d.shop = d.shop || { name: 'دكان النيل', phone: '+249910001001' };
-  if (!d.shop.name) d.shop.name = 'دكان النيل';
+  d.shop = d.shop || { name: DEFAULT_SHOP.name, phone: '' };
+  if (!d.shop.name) d.shop.name = DEFAULT_SHOP.name;
   d.settings = d.settings || {};
   if (!d.settings.gasId) d.settings.gasId = 'p-gas';
   d.products = Array.isArray(d.products) ? d.products : [];
@@ -502,7 +507,7 @@ function demoSeed() {
     version: 2,
     sample: true,
     createdAt: t,
-    shop: { name: 'دكان النيل', phone: '+249910001001' },
+    shop: { name: DEFAULT_SHOP.name, phone: '' },
     settings: { gasId: 'p-gas', lowStockDefault: 5 },
     products: P,
     customers: C,
@@ -645,6 +650,11 @@ function renderAdmin() {
   }
   markTabs();
   if (routeChanged) window.scrollTo(0, 0);
+  shopBarUpdate();
+  main.classList.toggle('with-cart', route.name === 'sell' && cartLines().length > 0);
+}
+
+function shopBarUpdate() {
   var t = document.getElementById('shopNameTop');
   if (t) t.textContent = db.shop.name || DEFAULT_SHOP.name;
   var sub = document.getElementById('shopSubTop');
@@ -653,13 +663,13 @@ function renderAdmin() {
   if (cbn) cbn.textContent = db.shop.name || DEFAULT_SHOP.name;
   var cbp = document.getElementById('cbPhone');
   if (cbp) cbp.textContent = db.shop.phone || '';
+  var hasPh = !!db.shop.phone;
   var cbc = document.getElementById('cbCall');
-  if (cbc) cbc.setAttribute('href', 'tel:' + (db.shop.phone || ''));
+  if (cbc) { cbc.setAttribute('href', 'tel:' + (db.shop.phone || '')); cbc.style.display = hasPh ? '' : 'none'; }
   var cbw = document.getElementById('cbWa');
-  if (cbw) cbw.setAttribute('href', 'https://wa.me/' + waNumber(db.shop.phone));
-  main.classList.toggle('with-cart', route.name === 'sell' && cartLines().length > 0);
+  if (cbw) { cbw.setAttribute('href', 'https://wa.me/' + waNumber(db.shop.phone)); cbw.style.display = hasPh ? '' : 'none'; }
+  if (cbp) cbp.style.display = hasPh ? '' : 'none';
 }
-
 function render() { renderAdmin(); }
 
 function markTabs() {
@@ -1519,4 +1529,4 @@ function cartTotals() {
   t.cost = Math.round(t.cost * 100) / 100;
   t.profit = Math.round((t.total - t.cost) * 100) / 100;
   return t;
-}
+     }
