@@ -968,13 +968,19 @@ function productFormSheet(id) {
     '<input id="i-barcode" inputmode="numeric" value="' + esc(p.barcode || '') + '" placeholder="امسح الباركود أو اكتبه" autocomplete="off">' +
     '<span class="hint">الماسح بيكتب الرقم هنا، وEnter في شاشة البيع بيضيف الصنف.</span></div>';
   h += '<div class="field-row">';
-  h += '<div class="field"><label for="i-unit">الوحدة</label><select id="i-unit">' +
-    UNITS.map(function (u) { return '<option value="' + u + '"' + (p.unit === u ? ' selected' : '') + '>' + u + '</option>'; }).join('') +
+  var _us = (typeof unitsList === 'function') ? unitsList() : UNITS.slice();
+  if (p.unit && _us.indexOf(p.unit) < 0) _us = _us.concat([p.unit]);
+  h += '<div class="field"><label for="i-unit">الوحدة</label><select id="i-unit" onchange="var c=document.getElementById(\'f-unit-custom\');if(c)c.style.display=(this.value===\'__other\')?\'\':\'none\';if(this.value===\'__other\'){var t=document.getElementById(\'i-unit-custom\');if(t)t.focus();}">' +
+    _us.map(function (u) { return '<option value="' + esc(u) + '"' + (p.unit === u ? ' selected' : '') + '>' + esc(u) + '</option>'; }).join('') +
+    '<option value="__other">أخرى…</option>' +
     '</select></div>';
   h += '<div class="field" id="f-qty"><label for="i-qty">الكمية المتوفرة</label>' +
     '<input id="i-qty" type="number" inputmode="decimal" min="0" step="any" value="' + esc(p.qty) + '">' +
     '<span class="err">كمية غير صحيحة</span></div>';
   h += '</div>';
+  h += '<div class="field" id="f-unit-custom" style="display:none"><label for="i-unit-custom">اكتب الوحدة</label>' +
+    '<input id="i-unit-custom" maxlength="16" placeholder="مثال: كيس ٥ كيلو" autocomplete="off">' +
+    '<span class="hint">هتتحفظ وتبقى في القائمة بعد كده.</span><span class="err">اكتب الوحدة</span></div>';
   h += '<div class="field-row">';
   h += '<div class="field" id="f-buy"><label for="i-buy">سعر الشراء</label>' +
     '<input id="i-buy" type="number" inputmode="decimal" min="0" step="any" value="' + esc(p.buy) + '" placeholder="0">' +
