@@ -1374,6 +1374,7 @@ function viewSell() {
   h += '<div class="row-2" style="margin-bottom:8px">' +
     '<button class="btn btn-quiet" data-act="scan">' + icon('search') + 'مسح باركود</button>' +
     '<button class="btn btn-quiet" data-act="held">' + icon('book') + 'فواتير معلّقة</button></div>';
+  h += '<button class="btn btn-quiet btn-block" style="margin-bottom:8px" data-act="sales-list">' + icon('print') + 'الفواتير السابقة · طباعة فاتورة</button>';
   h += '<div class="search">' + icon('search') +
     '<input id="q-sell" type="search" placeholder="دوّر على صنف" value="' + esc(ui.sellQ) + '" data-input="q-sell" autocomplete="off">' +
     (ui.sellQ ? '<button class="clr" data-act="clear-sell-q" aria-label="مسح">' + icon('x') + '</button>' : '') + '</div>';
