@@ -123,7 +123,7 @@ function icon(id, cls) {
 /* ---------------- store ---------------- */
 
 var DEFAULT_SHOP = { name: 'السوق الصغير للتوفير', phone: '0123577469' };
-/* v62: الاسم والرقم الافتراضيين زي ما كانوا؛ صاحب المحل يغيرهم من بيانات المحل (owned=true بعدها). الرقم الأجنبي القديم بس هو اللي بيتشال */
+/* v62: الاسم والرقم الافتراضيين زي ما كانوا؛ صاحب المحل يغيرهم من بيانات المحل (mine=true بعدها). الرقم الأجنبي القديم بس هو اللي بيتشال */
 var SHOP_OLD_NAMES = [];
 var SHOP_SEED_NAMES = ['دكان النيل', 'دكاني'];
 var SHOP_OLD_PHONES = ['+249910001001'];
@@ -168,7 +168,8 @@ function loadDB() {
   if (!db.shop) db.shop = {};
   /* v62: اسم المحل ورقمه بيحددهم صاحب المحل؛ القيم القديمة التلقائية بتتشال */
   db.shop.name = shopCleanName(db.shop.name);
-  db.shop.phone = shopCleanPhone(db.shop.phone) || (db.shop.owned ? '' : DEFAULT_SHOP.phone);
+  if (!db.shop.mine && !db.shop.fromRelay && db.shop.name === 'محلّك') db.shop.name = DEFAULT_SHOP.name;
+  db.shop.phone = shopCleanPhone(db.shop.phone) || ((db.shop.mine || db.shop.fromRelay) ? '' : DEFAULT_SHOP.phone);
   (db.customers || []).forEach(function (c) { if (!c.code) c.code = nextCustomerCode(); });
   saveDB();
 }
@@ -656,6 +657,8 @@ function renderAdmin() {
 }
 
 function shopBarUpdate() {
+  if (db.shop && !db.shop.phone && !db.shop.mine && !db.shop.fromRelay) db.shop.phone = DEFAULT_SHOP.phone;
+  if (db.shop && (!db.shop.name || (db.shop.name === 'محلّك' && !db.shop.mine && !db.shop.fromRelay))) db.shop.name = DEFAULT_SHOP.name;
   var t = document.getElementById('shopNameTop');
   if (t) t.textContent = db.shop.name || DEFAULT_SHOP.name;
   var sub = document.getElementById('shopSubTop');
@@ -1531,4 +1534,4 @@ function cartTotals() {
   t.cost = Math.round(t.cost * 100) / 100;
   t.profit = Math.round((t.total - t.cost) * 100) / 100;
   return t;
-}
+                                 }
