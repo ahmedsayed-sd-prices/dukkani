@@ -32,7 +32,7 @@ function syCfgGet() {
 function syCfgPut(v) {
   if (!v) return;
   db.shop = db.shop || {};
-  if (v.shop) { if (v.shop.name) db.shop.name = v.shop.name; if (v.shop.phone !== undefined) db.shop.phone = v.shop.phone; }
+  if (v.shop) { if (v.shop.name) db.shop.name = shopCleanName(v.shop.name); if (v.shop.phone !== undefined) db.shop.phone = shopCleanPhone(v.shop.phone); }
   db.settings = db.settings || {};
   SY_CFG_SET.forEach(function (k) { if (v.settings && v.settings[k] !== undefined) db.settings[k] = v.settings[k]; });
 }
