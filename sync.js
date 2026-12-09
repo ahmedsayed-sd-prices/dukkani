@@ -184,7 +184,7 @@ function syPull(tok) {
   var st = syncSt;
   function page() {
     return relayFetch('/sync?since=' + st.rev + '&limit=150', { admin: tok }, 20000).then(function (j) {
-      if (j.__status === 403) throw { code: 'bad' };
+      if (j.__status === 403) throw { code: (j.error === 'locked') ? 'locked' : 'bad' };
       if (j.__status === 409) throw { code: 'unclaimed' };
       if (!j.recs) throw { code: 'net' };
       j.recs.forEach(function (r) { try { syApplyRemote(r); } catch (e) { } if (r.rv > st.rev) st.rev = r.rv; });
@@ -208,7 +208,7 @@ function syPush(tok) {
     });
     if (!recs.length) return Promise.resolve(0);
     return relayFetch('/sync', { admin: tok, body: { recs: recs } }, 25000).then(function (j) {
-      if (j.__status === 403) throw { code: 'bad' };
+      if (j.__status === 403) throw { code: (j.error === 'locked') ? 'locked' : 'bad' };
       if (j.__status === 409) throw { code: 'unclaimed' };
       if (!j.ok) throw { code: 'net' };
       j.ok.forEach(function (o) {
@@ -252,6 +252,8 @@ function syncRun(reason) {
   if (syRunning) return syRunning;
   if (typeof adminUnlocked === 'undefined' || !adminUnlocked || !relayTok) { syStatus('idle'); return Promise.resolve(); }
   if (!navigator.onLine) { syStatus('offline'); return Promise.resolve(); }
+  var hold = relayHoldGet();
+  if (hold) { syStatus(hold.why === 'locked' ? 'locked' : 'bad'); return Promise.resolve(); }
   if (!syLease()) return Promise.resolve();
   var tok = relayTok;
   syLoad();
@@ -286,7 +288,7 @@ function syncRun(reason) {
   }).catch(function (e) {
     syncSt.err = (e && e.code) || 'net';
     sySave();
-    syStatus(syncSt.err === 'bad' ? 'bad' : (syncSt.err === 'unclaimed' ? 'unclaimed' : 'offline'));
+    syStatus(syncSt.err === 'bad' ? 'bad' : (syncSt.err === 'locked' ? 'locked' : (syncSt.err === 'unclaimed' ? 'unclaimed' : 'offline')));
   }).then(function () { syRunning = null; syUnlease(); });
   return syRunning;
 }
@@ -319,7 +321,8 @@ function syStatusText() {
   var s = syLast.state, st = syncSt, t = st.last ? arTime(st.last) : '';
   var conf = st.conf.length ? ' · ' + num(st.conf.length) + ' تعارض' : '';
   if (st.paused === 'mass') return 'المزامنة متوقفة: اتحذف عدد كبير من السجلات. اضغط للمراجعة';
-  if (s === 'bad') return 'كلمة السر مختلفة عن اللي اتربط بيها المحل. الدفاتر ما اتزامنتش';
+  if (s === 'bad') return 'مزامنة الدفاتر واقفة: المحل مربوط بكلمة سر غير اللي بتفتح بيها. اضغط هنا واربطه';
+  if (s === 'locked') return 'الخادم قفل المحاولات بعد محاولات كتير. المزامنة هترجع لوحدها بعد شوية';
   if (s === 'unclaimed') return 'المحل لسه مش مربوط. الدفاتر ما اتزامنتش';
   if (s === 'syncing') return 'جاري المزامنة…' + conf;
   if (s === 'offline') { var d = syCounts(); return 'في انتظار الاتصال' + (d ? ' · ' + num(d) + ' تغيير هيتبعت' : '') + (t ? ' · آخر مزامنة ' + t : '') + conf; }
@@ -329,7 +332,7 @@ function syStatusText() {
 }
 function syStatusHTML() {
   if (typeof adminUnlocked === 'undefined' || !adminUnlocked) return '';
-  var warn = syLast.state === 'bad' || syLast.state === 'unclaimed' || (syncSt && syncSt.paused) || (syncSt && syncSt.conf && syncSt.conf.length);
+  var warn = syLast.state === 'bad' || syLast.state === 'locked' || syLast.state === 'unclaimed' || (syncSt && syncSt.paused) || (syncSt && syncSt.conf && syncSt.conf.length);
   return '<button class="sync-line' + (warn ? ' warn' : '') + '" data-act="sync-open"><span class="dot"></span><span class="tx">' + esc(syStatusText()) + '</span></button>';
 }
 function syPaint() {
@@ -337,7 +340,7 @@ function syPaint() {
   var t = syStatusText();
   for (var i = 0; i < els.length; i++) els[i].textContent = t;
   var bs = document.querySelectorAll('.sync-line');
-  var warn = syLast.state === 'bad' || syLast.state === 'unclaimed' || (syncSt && (syncSt.paused || (syncSt.conf && syncSt.conf.length)));
+  var warn = syLast.state === 'bad' || syLast.state === 'locked' || syLast.state === 'unclaimed' || (syncSt && (syncSt.paused || (syncSt.conf && syncSt.conf.length)));
   for (var j = 0; j < bs.length; j++) bs[j].classList.toggle('warn', !!warn);
 }
 function syFmt(v) {
@@ -351,6 +354,9 @@ function syncSheet() {
   var h = sheetHead('مزامنة الدفاتر');
   h += '<div class="sheet-body"><div class="card"><div class="s" style="padding:10px 12px">' + esc(syStatusText()) + '</div></div>';
   h += '<button class="btn btn-primary btn-block" data-act="sync-now">زامن الآن</button>';
+  if (syLast.state === 'bad' || syLast.state === 'locked') {
+    h += '<button class="btn btn-quiet btn-block" data-act="x-shoplink">اربط المحل بكلمة السر</button>';
+  }
   if (st.paused === 'mass') {
     h += '<div class="card empty" style="margin-top:10px">اتحذف عدد كبير من السجلات مرة واحدة، فوقفنا المزامنة عشان ما يتمسحش من الأجهزة التانية بالغلط.</div>';
     h += '<button class="btn btn-quiet btn-block" data-act="sync-restore">رجّع السجلات من السيرفر</button>';
