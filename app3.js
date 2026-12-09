@@ -205,7 +205,7 @@ function customerFormSheet(id) {
     '<input id="i-cname" value="' + esc(c ? c.name : '') + '" placeholder="مثال: عثمان محمد" autocomplete="off">' +
     '<span class="err">اكتب اسم العميل</span></div>';
   h += '<div class="field"><label for="i-cphone">رقم الهاتف (اختياري)</label>' +
-    '<input id="i-cphone" type="tel" inputmode="tel" value="' + esc(c && c.phone ? c.phone : '') + '" placeholder="09xxxxxxxx" dir="ltr"></div>';
+    '<input id="i-cphone" type="tel" inputmode="tel" value="' + esc(c && c.phone ? c.phone : '') + '" placeholder="' + esc(DEFAULT_SHOP.phone) + '" dir="ltr"></div>';
   h += '<div class="field"><label for="i-cemail">الإيميل (اختياري)</label>' +
     '<input id="i-cemail" type="email" inputmode="email" value="' + esc(c && c.email ? c.email : '') + '" placeholder="name@mail.com" dir="ltr"></div>';
   h += '<div class="field"><label for="i-cnote">ملاحظات (اختياري)</label>' +
@@ -261,6 +261,7 @@ function saveShopInfo() {
   db.shop = db.shop || {};
   db.shop.name = shopCleanName(nm);
   db.shop.phone = ph;
+  db.shop.owned = true;
   saveDB();
   closeSheet(); render();
   toast('تم حفظ بيانات المحل', 'ok');
@@ -274,7 +275,7 @@ function settingsSheet() {
     '<span class="hint">بيظهر في أعلى التطبيق، وعند الزبون، وفي الفاتورة.</span></div>';
   h += '<div class="field" id="f-shopphone"><label for="i-shopphone">رقم الهاتف</label>' +
     '<input id="i-shopphone" type="tel" inputmode="tel" dir="ltr" maxlength="20" value="' + esc(db.shop.phone || '') + '" placeholder="09xxxxxxxx" autocomplete="off">' +
-    '<span class="hint">أزرار «اتصال» و«واتساب» بتظهر للزبون بس لما تكتب رقمك.</span>' +
+    '<span class="hint">أزرار «اتصال» و«واتساب» بتظهر للزبون على الرقم ده. لو فضّيته الأزرار بتختفي.</span>' +
     '<span class="err">رقم غير صحيح، اكتب أرقام بس</span></div>';
   h += '<button class="btn btn-primary btn-block" data-act="save-shop">' + icon('check') + 'حفظ</button>';
   h += '<p class="muted" style="font-size:12.5px;text-align:center">البيانات محفوظة على هذا الجهاز فقط.<br>خد نسخة احتياطية بين فترة وفترة.</p>';
