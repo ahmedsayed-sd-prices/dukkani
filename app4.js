@@ -163,6 +163,7 @@ function renderUser() {
   h += userGridHTML();
   h += userBarHTML();
   main.innerHTML = h;
+  try { shopBarUpdate(); } catch (e) {}
   main.classList.remove('with-cart');
   document.body.classList.add('user-mode');
 }
