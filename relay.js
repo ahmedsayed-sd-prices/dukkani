@@ -44,12 +44,23 @@ function relayFetch(path, opt, ms) {
 /* ---------- الكتالوج (للزبون: قائمة الأصناف من الدكان) ---------- */
 function relayCatalog() { var c = rjGet(RK.cat); return (c && c.products) || []; }
 var relayCatTs = 0;
+function relayApplyShop(j) {
+  /* الزبون: اسم المحل ورقمه من صاحب المحل (عبر الكتالوج)، مش من التطبيق نفسه */
+  try {
+    if (!j || !j.shop || typeof adminUnlocked === 'undefined' || adminUnlocked) return;
+    var nm = shopCleanName(j.shop.name), ph = shopCleanPhone(j.shop.phone);
+    db.shop = db.shop || {};
+    if (db.shop.name !== nm || db.shop.phone !== ph) { db.shop.name = nm; db.shop.phone = ph; saveDB(); return true; }
+  } catch (e) {}
+}
 function relayPullCatalog(force) {
   return relayFetch('/catalog').then(function (j) {
     if (!j || !j.products) return false;
     var old = rjGet(RK.cat);
+    var shopChanged = relayApplyShop(j);
+    if (shopChanged) { try { render(); } catch (e) {} }
     if (!old || old.ts !== j.ts) {
-      rjSet(RK.cat, { ts: j.ts, products: j.products });
+      rjSet(RK.cat, { ts: j.ts, products: j.products, shop: j.shop || null });
       relayCatTs = j.ts;
       relayMaybeRender();
     } else if (force) relayMaybeRender();
@@ -218,9 +229,9 @@ function relayAdminTick() {
         var a = document.activeElement;
         if (!(a && /^(INPUT|TEXTAREA)$/.test(a.tagName)) && !document.getElementById('sheet-root').children.length) render();
       }
-      var payload = relayCatalogPayload(), h = JSON.stringify(payload);
+      var payload = relayCatalogPayload(), shopP = { name: shopCleanName(db.shop && db.shop.name), phone: shopCleanPhone(db.shop && db.shop.phone) }, h = JSON.stringify([payload, shopP]);
       if (h !== relayLastCat) {
-        return relayFetch('/catalog', { admin: tok, body: { products: payload } }).then(function (x) { if (x && x.ok) relayLastCat = h; });
+        return relayFetch('/catalog', { admin: tok, body: { products: payload, shop: shopP } }).then(function (x) { if (x && x.ok) relayLastCat = h; });
       }
     });
   }).catch(function () {}).then(function () { relayBusy = false; });
