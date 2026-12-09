@@ -1,21 +1,21 @@
 {
- "assets": "51c68d7584827c44a1eca69bc0f20a289a15e6c50c78d1bf6cd060b5cf170d3d",
+ "assets": "be1e1e65ff4ce20bf9c550c71ea051d82dd4495081bf0f3c63ab2744dc67e1af",
  "files": {
   "README.md": {
    "sha256": "3eaa30ce70c5105a8665effc180df92c093832ebdc612dd989abaef74098ee21",
    "size": 16464
   },
   "app.js": {
-   "sha256": "62bf54e79ae37a26402367aef7ea875c92dcc3457896b8558b539914d51ff97e",
-   "size": 71618
+   "sha256": "d8e35337fc4802dfffaa0644a1a27ae39cad2c34491ebf5a7d85dd183d373208",
+   "size": 71804
   },
   "app2.js": {
    "sha256": "b9b0c7c51f0c7fdc9f8481724b01a9db8f417158ed6c439057d5389844ca756d",
    "size": 70686
   },
   "app3.js": {
-   "sha256": "b4fa8085420f8ce88d51a43385de235b7f9a79b0292cef233646ec538a41f2da",
-   "size": 72996
+   "sha256": "70c78c6eeed068d97acd9245786d30268c1697701b81b5ebc0a181bf1d5e11db",
+   "size": 73081
   },
   "app4.js": {
    "sha256": "9005face7e3c5956f4b9414bee8982dab7dd2681c80c8e5cf67dc904fd4eb16d",
@@ -54,16 +54,16 @@
    "size": 540
   },
   "index.html": {
-   "sha256": "bc86ca4af4072482f465d9afe03508ceb7d548e2d16a8ba46bc8dddea4b52dd1",
-   "size": 11454
+   "sha256": "96b7d69b9608b7b591594c5f6dd0e6cecf047275c17810a0696516f947185eef",
+   "size": 11501
   },
   "manifest.webmanifest": {
    "sha256": "1b72328dc64b898d9e5a46c79c5510b896805528af0dea08cfeb82d923feeb83",
    "size": 849
   },
   "relay.js": {
-   "sha256": "09655964cfe205b62b48b781a20d8ff2aaebf935f7cc89d0f910293650de2db8",
-   "size": 16839
+   "sha256": "2315814cb5dcff99215d7e23c7690112ab8a9d73f2013b4f4213b5d12fc07595",
+   "size": 16879
   },
   "scan.js": {
    "sha256": "b5ad3df920738ca7adcb74508d7e6b6a5b9024993fb9a0c702da1ad8964eca07",
@@ -74,8 +74,8 @@
    "size": 82804
   },
   "sw.js": {
-   "sha256": "345efa9364083f1e7e038f64d08385f230fe897a1b83bf080fbdc753f25a1e31",
-   "size": 2800
+   "sha256": "a61e43c53cadbbfe5cd708d3e9ff50b01cbe737c24fec440a41a74be47037e1f",
+   "size": 2801
   },
   "sync.js": {
    "sha256": "db2a6873351f21fa39ef7e106c010b02065c91212983fca8bcac2ad114feeb32",
