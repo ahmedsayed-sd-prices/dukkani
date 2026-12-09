@@ -78,11 +78,11 @@ function daySheet(ts) {
 
 /* ---- receipt ---- */
 
-function receiptSheet(saleId) {
+function receiptSheet(saleId, fromList) {
   var s = db.sales.filter(function (x) { return x.id === saleId; })[0];
   if (!s) return;
   var cust = s.customerId ? customerById(s.customerId) : null;
-  var h = sheetHead('تم تسجيل البيع');
+  var h = sheetHead(fromList ? 'فاتورة رقم ' + s.no : 'تم تسجيل البيع');
   h += '<div class="sheet-body">';
   if (s.discount) {
     h += '<div class="calc-line"><span>المجموع قبل الخصم</span><b>' + money0(s.subtotal || (s.total + s.discount)) + '</b></div>';
@@ -98,12 +98,35 @@ function receiptSheet(saleId) {
     h += '<div class="calc-line"><span>الباقي</span><b>' + money0(s.change || 0) + '</b></div>';
   }
   h += '<p class="muted" style="font-size:13.5px;text-align:center">فاتورة رقم ' + s.no + ' · ' + arTime(s.ts) + '</p>';
-  h += '<button class="btn btn-primary btn-block" data-act="print-receipt" data-id="' + s.id + '">' + icon('print') + 'طباعة الإيصال</button>';
+  h += '<button class="btn btn-primary btn-block" data-act="print-receipt" data-id="' + s.id + '">' + icon('print') + 'طباعة الفاتورة</button>';
   h += '<button class="btn btn-block" data-act="wa-image" data-id="' + s.id + '">' + icon('share') + 'إرسال الفاتورة كصورة (واتساب)</button>';
   h += '<button class="btn btn-block" data-act="wa-invoice" data-id="' + s.id + '">' + icon('wa') +
     (cust && cust.phone ? 'إرسال الفاتورة لـ ' + esc(cust.name) : 'إرسال الفاتورة واتساب') + '</button>';
   h += '<button class="btn btn-block" data-act="close-sheet">تم</button>';
   h += '</div>';
+  openSheet(h);
+}
+
+/* v63: كل الفواتير في مكان واحد، ومنها تفتح الفاتورة وتطبعها */
+function salesListSheet() {
+  var all = db.sales.slice().sort(function (a, b) { return b.ts - a.ts; });
+  var list = all.slice(0, 60);
+  var h = sheetHead('الفواتير السابقة');
+  h += '<div class="sheet-body">';
+  if (!list.length) h += '<div class="card empty">' + icon('book') + 'ما في فواتير بعد.</div>';
+  else {
+    h += '<p class="muted" style="font-size:13.5px;margin:0 0 8px">اضغط على الفاتورة عشان تفتحها وتطبعها.</p><div class="card list">';
+    list.forEach(function (s) {
+      var names = (s.items || []).map(function (i) { return i.name; }).join('، ');
+      h += '<button class="list-row" data-act="open-sale" data-id="' + s.id + '">' +
+        '<span class="thumb' + (s.pay === 'credit' ? ' amber' : '') + '">' + icon(s.pay === 'credit' ? 'credit' : 'cash') + '</span>' +
+        '<span class="grow"><span class="t">فاتورة ' + esc(String(s.no)) + ' · ' + esc(names) + '</span><span class="s">' + arDateShort(s.ts) + ' ' + arTime(s.ts) + ' · ' + payLabel(s.pay) + '</span></span>' +
+        '<span class="end"><span class="amt">' + money0(s.total) + '</span></span></button>';
+    });
+    h += '</div>';
+    if (all.length > list.length) h += '<p class="muted" style="font-size:12.5px;text-align:center">آخر ٦٠ فاتورة. الأقدم تلقاها بالبحث برقم الفاتورة.</p>';
+  }
+  h += '<button class="btn btn-block" data-act="close-sheet">إغلاق</button></div>';
   openSheet(h);
 }
 
@@ -712,7 +735,8 @@ document.addEventListener('click', function (e) {
     case 'drop-held': dropHeld(id); break;
     case 'wa-invoice': sendInvoiceWA(id); break;
     case 'confirm-sale': confirmSale(); break;
-    case 'open-sale': receiptSheet(id); break;
+    case 'open-sale': receiptSheet(id, true); break;
+    case 'sales-list': salesListSheet(); break;
 
     /* print */
     case 'print-receipt': printSheet('receipt', id); break;
