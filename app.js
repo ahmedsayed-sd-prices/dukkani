@@ -20,6 +20,29 @@ var LEGACY_KEY = NS + 'legacy.v1';
 var KEPT_KEY = NS + 'legacy.kept.v1';
 var __bootPhase = true;
 var UNITS = ['حبة', 'كيلو', 'كرتون', 'لتر', 'علبة', 'دستة', 'أسطوانة'];
+/* v55: وحدات بيكتبها صاحب المحل بنفسه — بتتحفظ في الإعدادات وبتتزامن مع الأجهزة التانية */
+function customUnits() {
+  var a = (db && db.settings && db.settings.customUnits) || [];
+  if (!Array.isArray(a)) return [];
+  return a.filter(function (u) { return u && typeof u === 'string'; });
+}
+function unitsList() {
+  var out = UNITS.slice();
+  customUnits().forEach(function (u) { if (out.indexOf(u) < 0) out.push(u); });
+  return out;
+}
+function rememberUnit(u) {
+  u = String(u == null ? '' : u).trim().slice(0, 16);
+  if (!u || UNITS.indexOf(u) >= 0) return u;
+  var list = customUnits().slice();
+  if (list.indexOf(u) < 0) {
+    list.push(u);
+    db.settings = db.settings || {};
+    db.settings.customUnits = list;
+    saveDB();
+  }
+  return u;
+}
 var CURRENCY = 'ج.س';
 var SESSION_KEY = NS + 'session.v1';
 var PAYS = [
@@ -1489,4 +1512,4 @@ function cartTotals() {
   t.cost = Math.round(t.cost * 100) / 100;
   t.profit = Math.round((t.total - t.cost) * 100) / 100;
   return t;
-}
+     }
