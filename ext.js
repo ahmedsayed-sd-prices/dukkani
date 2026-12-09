@@ -864,8 +864,8 @@ document.addEventListener('click', function (e) {
     var st = (typeof relayState === 'undefined') ? '' : relayState;
     var h = sheetHead('ربط المحل');
     h += '<div class="sheet-body">';
-    if (st === 'locked') h += '<div class="card"><div class="s" style="padding:10px 12px">الخادم قفل المحاولات بعد محاولات كتير. استنى شوية (لحد ساعة) وبعدها جرّب تاني — ما تعيدش المحاولة بسرعة عشان ما يتقفلش تاني.</div></div>';
-    else h += '<div class="card"><div class="s" style="padding:10px 12px">مزامنة الدفاتر واقفة لأن المحل مربوط بكلمة سر غير اللي بتفتح بيها الإدارة على الجهاز ده. اكتب كلمة السر اللي ربطت بيها المحل أول مرة — اللي على التليفون التاني.</div></div>';
+    if (st === 'locked') h += '<div class="card"><div class="s" style="padding:10px 12px">الخادم قفل المحاولات بعد محاولات كتير، والتطبيق بيحاول لوحده لحد ما ترجع — ما محتاج تعمل حاجة. لو فضلت واقفة بعد ساعة، اكتب كلمة السر هنا.</div></div>';
+    else h += '<div class="card"><div class="s" style="padding:10px 12px">التطبيق جرّب كلمة السر اللي على الجهاز ده لوحده وما نفعتش. اكتب كلمة السر اللي بتفتح بيها الإدارة — لو هي الصح هتتربط وتشتغل على طول.</div></div>';
     h += '<label class="fld"><span>كلمة سر المحل</span><input id="sl0" type="password" inputmode="numeric" autocomplete="current-password"></label>';
     h += '<button class="btn btn-primary btn-block" data-act="x-shoplink-save">اربط المحل</button>';
     h += '<button class="btn btn-quiet btn-block" data-act="close-sheet">إغلاق</button></div>';
