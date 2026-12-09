@@ -1898,3 +1898,10 @@ a.mini { display: inline-flex; align-items: center; text-decoration: none; color
 .cat-grid.dense .cc-price { font-size: 13px; }
 .cc-last { display: block; margin-top: 2px; font-size: 10.5px; color: var(--clay-d); font-weight: 700; }
 .cat-grid.dense .cc-last { font-size: 10px; }
+
+/* v54: نقطة المزامنة الساكتة في الشريط العلوي */
+.sync-dot {
+  width: 8px; height: 8px; border-radius: 50%; border: 0; padding: 0;
+  background: rgba(255, 255, 255, .22); flex: 0 0 auto; margin: 0 2px;
+}
+.sync-dot.warn { background: #D9A03C; }
