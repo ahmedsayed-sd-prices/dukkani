@@ -122,10 +122,11 @@ function icon(id, cls) {
 
 /* ---------------- store ---------------- */
 
-var DEFAULT_SHOP = { name: 'محلّك', phone: '' };
-/* v62: قيم قديمة كانت بتتحط تلقائياً — مش بتاعة صاحب المحل، فنعتبرها فاضية */
-var SHOP_OLD_NAMES = ['السوق الصغير للتوفير', 'دكان النيل', 'دكاني'];
-var SHOP_OLD_PHONES = ['0123577469', '+249910001001'];
+var DEFAULT_SHOP = { name: 'السوق الصغير للتوفير', phone: '0123577469' };
+/* v62: الاسم والرقم الافتراضيين زي ما كانوا؛ صاحب المحل يغيرهم من بيانات المحل (owned=true بعدها). الرقم الأجنبي القديم بس هو اللي بيتشال */
+var SHOP_OLD_NAMES = [];
+var SHOP_SEED_NAMES = ['دكان النيل', 'دكاني'];
+var SHOP_OLD_PHONES = ['+249910001001'];
 function shopCleanName(n) { n = String(n || '').trim(); return (!n || SHOP_OLD_NAMES.indexOf(n) >= 0) ? DEFAULT_SHOP.name : n.slice(0, 40); }
 function shopCleanPhone(p) { p = String(p || '').replace(/[\s\-()]/g, ''); return (SHOP_OLD_PHONES.indexOf(p) >= 0 || !/^\+?\d{7,15}$/.test(p)) ? '' : p; }
 var db = null;
@@ -167,7 +168,7 @@ function loadDB() {
   if (!db.shop) db.shop = {};
   /* v62: اسم المحل ورقمه بيحددهم صاحب المحل؛ القيم القديمة التلقائية بتتشال */
   db.shop.name = shopCleanName(db.shop.name);
-  db.shop.phone = shopCleanPhone(db.shop.phone);
+  db.shop.phone = shopCleanPhone(db.shop.phone) || (db.shop.owned ? '' : DEFAULT_SHOP.phone);
   (db.customers || []).forEach(function (c) { if (!c.code) c.code = nextCustomerCode(); });
   saveDB();
 }
@@ -194,8 +195,8 @@ function hasRecords(d) {
   var sh = d.shop || {};
   var nm = String(sh.name || '').trim();
   var ph = String(sh.phone || '').trim();
-  if (nm && nm !== DEFAULT_SHOP.name && SHOP_OLD_NAMES.indexOf(nm) < 0) return true;
-  if (ph && SHOP_OLD_PHONES.indexOf(ph) < 0) return true;
+  if (nm && nm !== DEFAULT_SHOP.name && SHOP_SEED_NAMES.indexOf(nm) < 0) return true;
+  if (ph && ph !== DEFAULT_SHOP.phone && SHOP_OLD_PHONES.indexOf(ph) < 0) return true;
   return false;
 }
 
@@ -1530,4 +1531,4 @@ function cartTotals() {
   t.cost = Math.round(t.cost * 100) / 100;
   t.profit = Math.round((t.total - t.cost) * 100) / 100;
   return t;
-}
+                          }
