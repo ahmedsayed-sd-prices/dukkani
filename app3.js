@@ -999,7 +999,12 @@ function saveProduct(id) {
   var sell = parseNum(document.getElementById('i-sell').value);
   var qty = parseNum(document.getElementById('i-qty').value);
   var min = parseNum(document.getElementById('i-min').value);
-  var unit = document.getElementById('i-unit').value;
+  var unitSel = document.getElementById('i-unit').value;
+  var unit = unitSel;
+  if (unitSel === '__other') {
+    var cuEl = document.getElementById('i-unit-custom');
+    unit = cuEl ? String(cuEl.value).trim().slice(0, 16) : '';
+  }
   var bcEl = document.getElementById('i-barcode');
   var barcode = bcEl ? bcEl.value.trim() : '';
   var ok = true;
@@ -1013,7 +1018,9 @@ function saveProduct(id) {
   bad('f-sell', isNaN(sell) || sell < 0);
   bad('f-qty', isNaN(qty) || qty < 0);
   bad('f-min', isNaN(min) || min < 0);
+  bad('f-unit-custom', unitSel === '__other' && !unit);
   if (!ok) return;
+  if (typeof rememberUnit === 'function') unit = rememberUnit(unit);
   if (buy > sell && sell > 0) toast('تنبيه: سعر البيع أقل من سعر الشراء', '');
 
   if (id) {
