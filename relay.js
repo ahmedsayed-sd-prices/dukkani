@@ -50,7 +50,7 @@ function relayApplyShop(j) {
     if (!j || !j.shop || typeof adminUnlocked === 'undefined' || adminUnlocked) return;
     var nm = shopCleanName(j.shop.name), ph = shopCleanPhone(j.shop.phone);
     db.shop = db.shop || {};
-    if (db.shop.name !== nm || db.shop.phone !== ph) { db.shop.name = nm; db.shop.phone = ph; saveDB(); return true; }
+    if (db.shop.name !== nm || db.shop.phone !== ph || !db.shop.owned) { db.shop.name = nm; db.shop.phone = ph; db.shop.owned = true; saveDB(); return true; }
   } catch (e) {}
 }
 function relayPullCatalog(force) {
