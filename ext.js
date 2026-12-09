@@ -377,6 +377,19 @@ function exAboutSheet() {
   if (note) h += '<p style="margin:8px 0 0;font-size:14px;line-height:1.7">' + esc(note) + '</p>';
   h += '</div>';
   if (s.phone) h += '<a class="btn btn-quiet btn-block" href="tel:' + esc(s.phone) + '">' + icon('phone') + 'اتصل بالمحل</a>';
+  /* v59: أسئلة الزباين — كلام بسيط ودافي، بلغة السوق */
+  h += '<div class="h-sec"><span>أسئلة بنتسأل كتير</span></div><div class="card" style="padding:12px 14px">';
+  [['كيف أطلب؟', 'اختار الأصناف اللي عايزها، اكتب اسمك ورقمك، وابعت. طلبك بيوصل للمحل على طول.'],
+   ['الصنف مش موجود في القايمة؟', 'كلّم المحل على الرقم اللي فوق وقوله عايز شنو، وإن شاء الله يجيبه ليك.'],
+   ['الطلب متين يوصل؟', 'المحل بيرد عليك في نفس التطبيق تحت «طلباتي»، وبيتفق معاك على التوصيل.'],
+   ['السعر نهائي؟', 'الأسعار اللي في التطبيق هي أسعار المحل. لو في أي تغيير، المحل بيوضحه ليك قبل ما يتم الطلب.'],
+   ['الطلب ما اترسل؟', 'لو الشبكة قطعت، طلبك بيتحفظ على جهازك وبيتبعت لوحده أول ما الشبكة ترجع.'],
+   ['أقدر أرجع صنف؟', 'كلّم المحل وقوله، وهو بيرتب معاك. راحتك أهم من أي حاجة.']
+  ].forEach(function (q) {
+    h += '<div style="padding:8px 0;border-bottom:1px solid var(--line)"><b style="font-size:14px">' + esc(q[0]) + '</b>' +
+      '<p class="muted" style="margin:4px 0 0;font-size:13.5px;line-height:1.75">' + esc(q[1]) + '</p></div>';
+  });
+  h += '<p style="margin:10px 0 0;font-size:13.5px;line-height:1.75">أي حاجة تحتاجها، إحنا في الخدمة.</p></div>';
   h += '<button class="btn btn-quiet btn-block" data-act="close-sheet">إغلاق</button></div>';
   exOpen(h);
 }
@@ -394,7 +407,7 @@ function exOrdersSheet() {
   h += '<div class="ex-strip">' + [['all', 'الكل'], ['open', 'الجارية'], ['done', 'اللي خلص']].map(function (o) {
     return '<button class="ex-chip' + (of === o[0] ? ' amber' : '') + '" data-act="x-of" data-id="' + o[0] + '">' + o[1] + '</button>';
   }).join('') + '</div>';
-  if (!list.length) h += '<div class="card empty">' + icon('cart') + (all.length ? 'ما في طلبات في القسم ده.' : 'ما في طلبات بعد. اختار أصناف وابعت طلبك.') + '</div>';
+  if (!list.length) h += '<div class="card empty">' + icon('cart') + (all.length ? 'ما في طلبات في القسم ده.' : 'ما في طلبات لسه. اختار اللي محتاجه وابعته، إحنا في انتظارك.') + '</div>';
   list.forEach(function (r) {
     var st = EX_REQ_ST[r.status] || EX_REQ_ST['new'];
     var nm = (r.items || []).length ? (r.items || []).map(function (i) { return i.name + ' ×' + num(i.qty); }).join('، ') : (r.note || 'طلب مكتوب');
