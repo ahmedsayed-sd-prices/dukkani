@@ -859,13 +859,40 @@ document.addEventListener('click', function (e) {
     };
   });
 
+  /* v52: ربط المحل بكلمة السر */
+  function shopLinkSheet() {
+    var st = (typeof relayState === 'undefined') ? '' : relayState;
+    var h = sheetHead('ربط المحل');
+    h += '<div class="sheet-body">';
+    if (st === 'locked') h += '<div class="card"><div class="s" style="padding:10px 12px">الخادم قفل المحاولات بعد محاولات كتير. استنى شوية (لحد ساعة) وبعدها جرّب تاني — ما تعيدش المحاولة بسرعة عشان ما يتقفلش تاني.</div></div>';
+    else h += '<div class="card"><div class="s" style="padding:10px 12px">مزامنة الدفاتر واقفة لأن المحل مربوط بكلمة سر غير اللي بتفتح بيها الإدارة على الجهاز ده. اكتب كلمة السر اللي ربطت بيها المحل أول مرة — اللي على التليفون التاني.</div></div>';
+    h += '<label class="fld"><span>كلمة سر المحل</span><input id="sl0" type="password" inputmode="numeric" autocomplete="current-password"></label>';
+    h += '<button class="btn btn-primary btn-block" data-act="x-shoplink-save">اربط المحل</button>';
+    h += '<button class="btn btn-quiet btn-block" data-act="close-sheet">إغلاق</button></div>';
+    openSheet(h);
+  }
+  function shopLinkSave() {
+    var v = (document.getElementById('sl0') || {}).value || '';
+    if (String(v).length < 4) { toast('اكتب كلمة السر', 'err'); return; }
+    var b = document.querySelector('[data-act="x-shoplink-save"]');
+    if (b) { b.disabled = true; b.textContent = 'بنجرّب…'; }
+    relayLinkTry(v).then(function (r) {
+      if (b) { b.disabled = false; b.textContent = 'اربط المحل'; }
+      if (r === 'ok') { closeSheet(); toast('اتربط المحل — المزامنة رجعت', 'ok'); try { syncRun('link'); } catch (e) {} }
+      else if (r === 'locked') toast('الخادم قفل المحاولات — استنى شوية وجرّب', 'err');
+      else if (r === 'unclaimed') toast('المحل لسه مش مربوط — كلم الدعم', 'err');
+      else if (r === 'net') toast('ما قدرناش نوصل — اتأكد من النت', 'err');
+      else toast('الكلمة دي مش هي اللي المحل اتربط بيها', 'err');
+    });
+  }
+
   /* أفعال جديدة */
   document.addEventListener('click', function (e) {
     var el = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
     if (!el) return;
     var a = el.dataset.act, id = el.dataset.id || '';
     if (a.indexOf('x-') !== 0) return;
-    var mine = { 'x-topprofit': 1, 'x-loss': 1, 'x-month': 1, 'x-exp': 1, 'x-exp-add': 1, 'x-exp-save': 1, 'x-repeat': 1, 'x-hideout': 1, 'x-of': 1 };
+    var mine = { 'x-topprofit': 1, 'x-loss': 1, 'x-month': 1, 'x-exp': 1, 'x-exp-add': 1, 'x-exp-save': 1, 'x-repeat': 1, 'x-hideout': 1, 'x-of': 1, 'x-shoplink': 1, 'x-shoplink-save': 1 };
     if (!mine[a]) return;
     e.preventDefault(); e.stopPropagation();
     if (a === 'x-topprofit') topProfitSheet();
@@ -877,6 +904,8 @@ document.addEventListener('click', function (e) {
     else if (a === 'x-repeat') repeatSale(id);
     else if (a === 'x-hideout') { exState().hideOut = exState().hideOut ? 0 : 1; exSave(); render(); }
     else if (a === 'x-of') { exState().of = id; exSave(); exOrdersSheet(); }
+    else if (a === 'x-shoplink') shopLinkSheet();
+    else if (a === 'x-shoplink-save') shopLinkSave();
   }, true);
 
 })();
