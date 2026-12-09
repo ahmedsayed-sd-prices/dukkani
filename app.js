@@ -21,10 +21,18 @@ var KEPT_KEY = NS + 'legacy.kept.v1';
 var __bootPhase = true;
 var UNITS = ['حبة', 'كيلو', 'كرتون', 'لتر', 'علبة', 'دستة', 'أسطوانة'];
 /* v55: وحدات بيكتبها صاحب المحل بنفسه — بتتحفظ في الإعدادات وبتتزامن مع الأجهزة التانية */
+var UNITS_KEY = NS + 'units.v1';
+function unitsStored() {
+  try { var a = JSON.parse(localStorage.getItem(UNITS_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+}
 function customUnits() {
   var a = (db && db.settings && db.settings.customUnits) || [];
-  if (!Array.isArray(a)) return [];
-  return a.filter(function (u) { return u && typeof u === 'string'; });
+  if (!Array.isArray(a)) a = [];
+  var out = [];
+  a.concat(unitsStored()).forEach(function (u) {
+    if (u && typeof u === 'string' && out.indexOf(u) < 0) out.push(u);
+  });
+  return out;
 }
 function unitsList() {
   var out = UNITS.slice();
@@ -35,12 +43,11 @@ function rememberUnit(u) {
   u = String(u == null ? '' : u).trim().slice(0, 16);
   if (!u || UNITS.indexOf(u) >= 0) return u;
   var list = customUnits().slice();
-  if (list.indexOf(u) < 0) {
-    list.push(u);
-    db.settings = db.settings || {};
-    db.settings.customUnits = list;
-    saveDB();
-  }
+  if (list.indexOf(u) < 0) list.push(u);
+  try { localStorage.setItem(UNITS_KEY, JSON.stringify(list)); } catch (e) {}
+  db.settings = db.settings || {};
+  db.settings.customUnits = list;
+  saveDB();
   return u;
 }
 var CURRENCY = 'ج.س';
