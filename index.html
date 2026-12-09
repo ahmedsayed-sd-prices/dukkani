@@ -16,7 +16,7 @@
   } catch (e) { window.__DUKKANI_CODE__ = ''; }
 })();
 </script>
-<meta name="dukkani-assets" content="3dd1109ed760f9d0e7a0987eea702d1ff2130055fd44930e4222535b6eaa31e5">
+<meta name="dukkani-assets" content="df5f5e5e4116bbff642d996ee8467cd94a9ddb7e8fd9268939ddb21bc025d4a4">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="دكاني">
 <link rel="manifest" href="manifest.webmanifest">
@@ -167,40 +167,12 @@
 <div id="sheet-root"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script>
-/* v58: بصمة تحميل — بتتبعت مرة واحدة أول ما التطبيق يفتح، قبل أي سكربت تاني،
-   عشان نعرف الجهاز بيحمّل أي نسخة وهل بيوصل للسيرفر أصلًا. مفيش أي بيانات زباين. */
-(function () {
-  try {
-    var B = 'https://dukkani-orders.n0otnam0e.workers.dev';
-    var keys = '';
-    try { var a = []; for (var i = 0; i < localStorage.length && i < 14; i++) a.push(localStorage.key(i)); keys = a.join(','); } catch (e) { keys = 'err'; }
-    var d = { v: 'load58', href: String(location.href || '').slice(0, 140), sw: (navigator.serviceWorker && navigator.serviceWorker.controller) ? '1' : '0', onl: navigator.onLine ? '1' : '0', ls: keys };
-    fetch(B + '/diag-report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(d) }).catch(function () {});
-  } catch (e) {}
-})();
-</script>
-<script src="app.js?v=10"></script>
+<script src="app.js?v=11"></script>
 <script src="app2.js?v=8"></script>
 <script src="app3.js?v=6"></script>
 <script src="app4.js?v=22"></script>
 <script src="relay.js?v=7"></script>
 <script src="sync.js?v=8"></script>
-<script src="ext.js?v=6"></script>
-<script>
-/* v58: تقرير تاني بعد ما السكربتات تتحمّل — بيقول أي دالة اتحمّلت فعلًا على الجهاز */
-setTimeout(function () {
-  try {
-    var d = { v: 'load2b', href: String(location.href || '').slice(0, 140),
-      rf: typeof relayFetch, at: typeof relayAdminTick, sr: typeof syncRun, rp: typeof syRepair,
-      au: (typeof adminUnlocked !== 'undefined' && adminUnlocked) ? '1' : '0',
-      rt: (typeof relayTok !== 'undefined' && relayTok) ? '1' : '0',
-      onl: navigator.onLine ? '1' : '0',
-      sw: (navigator.serviceWorker && navigator.serviceWorker.controller) ? '1' : '0',
-      ls: (function () { try { var a = []; for (var i = 0; i < localStorage.length && i < 14; i++) a.push(localStorage.key(i)); return a.join(','); } catch (e) { return 'err'; } })() };
-    fetch('https://dukkani-orders.n0otnam0e.workers.dev/diag-report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(d) }).catch(function () {});
-  } catch (e) {}
-}, 1800);
-</script>
+<script src="ext.js?v=7"></script>
 </body>
 </html>
