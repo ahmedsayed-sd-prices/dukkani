@@ -193,6 +193,42 @@ function syPull(tok) {
   }
   return page();
 }
+var syRejKeys = [];
+function syRepair(tok, keys) {
+  keys = (keys || []).slice(0, 20);
+  return keys.reduce(function (p, k) {
+    return p.then(function () {
+      return relayFetch('/sync?key=' + encodeURIComponent(k), { admin: tok }, 20000).then(function (j) {
+        if (!j || !j.recs || !j.recs.length) return;
+        j.recs.forEach(function (r) {
+          try { syApplyRemote(r); } catch (e) {}
+          var m = syncSt.meta[k], cur = syGetRec(k);
+          if (!m) return;
+          m.rv = r.rv;
+          if (m.d) { m.sh = 'D'; return; }
+          /* لو اللي عندنا مختلف عن نسخة الخادم، يفضل «محتاج يتبعت» فوق النسخة الجديدة،
+             وإلا التعديل بتاعه كان هيضيع ساكت */
+          if (!syEq(cur, r.v)) m.sh = '';
+        });
+      }).catch(function () {});
+    });
+  }, Promise.resolve());
+}
+/* v57: تقرير صغير عن حالة المزامنة على جهاز صاحب المحل — أسماء حالات وأرقام بس،
+   من غير أي بيانات زباين ولا أسعار، عشان نقدر نشوف المشكلة من غير ما نسأله. */
+function syReport(res) {
+  try {
+    var st = syncSt, meta = st.meta || {}, dirty = 0;
+    Object.keys(meta).forEach(function (k) { if (syDirty(meta[k])) dirty++; });
+    relayFetch('/diag-report', { body: {
+      v: '57', res: String(res), st: syLast.state, tok: !!relayTok,
+      unlocked: (typeof adminUnlocked !== 'undefined' && !!adminUnlocked),
+      rev: st.rev || 0, keys: Object.keys(meta).length, dirty: dirty,
+      rej: (res === 'rej' ? (syRejKeys || []) : []).slice(0, 6), err: st.err || '',
+      vis: document.visibilityState, relay: (typeof relayState !== 'undefined' ? relayState : '')
+    } }, 12000).catch(function () {});
+  } catch (e) {}
+}
 function syPush(tok) {
   var st = syncSt, meta = st.meta;
   function batch() {
@@ -218,7 +254,9 @@ function syPush(tok) {
         var kind = o.k.split(':')[0] === '_cfg' ? 'm' : SY_COLLS[o.k.split(':')[0]];
         if (kind === 'm' && !m.d) st.base[o.k] = s.v;
       });
-      return (j.rej && j.rej.length) ? -1 : j.ok.length;
+      if (j.rej && j.rej.length) { syRejKeys = j.rej.slice(0, 20); return -1; }
+      syRejKeys = [];
+      return j.ok.length;
     });
   }
   var rounds = 0;
@@ -241,10 +279,18 @@ function syBusyUI() {
 function syLease() {
   try {
     var o = JSON.parse(localStorage.getItem(SY_KEY + '.lease') || 'null'), now = Date.now();
-    if (o && o.until > now && o.id !== syTabId) return false;
-    localStorage.setItem(SY_KEY + '.lease', JSON.stringify({ id: syTabId, until: now + 60000 }));
+    /* v57: لو صاحب الحجز بطّل يبعت نبضة (تبويب اتقفل أو اتخفى) بناخد الحجز مكانه،
+       بدل ما المزامنة تفضل واقفة ساكتة ٦٠ ثانية كل مرة */
+    if (o && o.until > now && o.id !== syTabId && (now - (o.hb || o.until - 60000)) < 15000) return false;
+    localStorage.setItem(SY_KEY + '.lease', JSON.stringify({ id: syTabId, until: now + 60000, hb: now }));
     return true;
   } catch (e) { return true; }
+}
+function syHeartbeat() {
+  try {
+    var o = JSON.parse(localStorage.getItem(SY_KEY + '.lease') || 'null');
+    if (o && o.id === syTabId) { o.hb = Date.now(); o.until = Date.now() + 60000; localStorage.setItem(SY_KEY + '.lease', JSON.stringify(o)); }
+  } catch (e) {}
 }
 var syTabId = Math.random().toString(36).slice(2);
 function syUnlease() { try { var o = JSON.parse(localStorage.getItem(SY_KEY + '.lease') || 'null'); if (o && o.id === syTabId) localStorage.removeItem(SY_KEY + '.lease'); } catch (e) {} }
@@ -254,20 +300,30 @@ function syncRun(reason) {
   if (syRunning) return syRunning;
   if (typeof adminUnlocked === 'undefined' || !adminUnlocked || !relayTok) { syStatus('idle'); return Promise.resolve(); }
   if (!navigator.onLine) { syStatus('offline'); return Promise.resolve(); }
-  if (document.visibilityState === 'hidden') return Promise.resolve();
+  if (document.visibilityState === 'hidden') { syStatus('idle'); return Promise.resolve(); }
   var hold = relayHoldGet();
   if (hold) { syStatus(hold.why === 'locked' ? 'locked' : 'bad'); return Promise.resolve(); }
-  if (!syLease()) return Promise.resolve();
+  if (!syLease()) { syStatus('idle'); return Promise.resolve(); }
   var tok = relayTok;
   syLoad();
   if (!syScan()) { sySave(); syStatus('paused'); syUnlease(); return Promise.resolve(); }
   sySave();
   syStatus('syncing');
   syChanged = false;
-  var tries = 0;
+  var tries = 0, repaired = false;
   function cycle() {
+    syHeartbeat();
     return syPull(tok).then(function () { return syPush(tok); }).then(function (res) {
-      if (res === 'rej' && ++tries < 4) return cycle();
+      /* v57: الخادم رفض سجل لأن رقم نسخته عنده مختلف — بنجيب نسخة السجل من الخادم
+         ونطبقها (دمج عادي)، وبعدها الإرسال يعدي. قبل كده كانت بتلف وتفضل «جاري المزامنة». */
+      if (res === 'rej' && !repaired) {
+        repaired = true;
+        return syRepair(tok, syRejKeys).then(function () { return syPush(tok); }).then(function (r2) {
+          if (r2 === 'rej' && ++tries < 3) return cycle();
+          return r2;
+        });
+      }
+      if (res === 'rej' && ++tries < 3) return cycle();
       return res;
     });
   }
@@ -286,7 +342,9 @@ function syncRun(reason) {
     }
     st.last = Date.now(); st.err = '';
     sySave();
-    syStatus(res === 'rej' ? 'syncing' : 'ok');
+    /* v57: «جاري المزامنة» معناها شغل بيحصل دلوقتي — مش حالة تفضل معلّقة بعد ما الدورة تخلص */
+    syStatus(res === 'rej' ? 'stuck' : 'ok');
+    syReport(res);
     if (syChanged) { syChanged = false; if (!syBusyUI()) { try { render(); } catch (e) { } } else syPendingRender = true; }
   }).catch(function (e) {
     syncSt.err = (e && e.code) || 'net';
@@ -295,7 +353,7 @@ function syncRun(reason) {
     else if (syncSt.err === 'bad') relayHoldFail('bad');
     sySave();
     syStatus(syncSt.err === 'bad' ? 'bad' : (syncSt.err === 'locked' ? 'locked' : (syncSt.err === 'unclaimed' ? 'unclaimed' : 'offline')));
-  }).then(function () { syRunning = null; syUnlease(); });
+  }).then(function () { syRunning = null; syUnlease(); syDot(); });
   return syRunning;
 }
 var syPendingRender = false;
@@ -310,8 +368,14 @@ function sySchedule() {
   clearTimeout(syTimer);
   syTimer = setTimeout(function () {
     if (!syncSt) syLoad(); else syLoad();
-    if (syScan()) { sySave(); syStatus(navigator.onLine ? 'syncing' : 'offline'); } else { sySave(); syStatus('paused'); }
-    if (navigator.onLine && relayTok) syncRun('save');
+    if (!syScan()) { sySave(); syStatus('paused'); return; }
+    sySave();
+    /* v57: لو الجلسة مفتوحة والتوكن ضاع (بعد تحديث الصفحة مثلًا) بنرجّعه،
+       ولو مفيش توكن خالص بنقول الحقيقة بدل ما نعلّق «جاري المزامنة» على الفاضي */
+    if (!relayTok) { try { var _ss = adminSessRead(); relayTok = relayLinkGet() || (_ss && /^[0-9a-f]{64}$/.test(_ss.tok || '') ? _ss.tok : null); } catch (e) {} }
+    if (!navigator.onLine) { syStatus('offline'); return; }
+    if (!relayTok) { syStatus('idle'); return; }
+    syncRun('save');
   }, 3000);
 }
 
@@ -331,6 +395,8 @@ function syStatusText() {
   if (s === 'locked') return 'الخادم قفل المحاولات بعد محاولات كتير — بنحاول لوحدنا وهترجع بعد شوية';
   if (s === 'unclaimed') return 'المحل لسه مش مربوط. الدفاتر ما اتزامنتش';
   if (s === 'syncing') return 'جاري المزامنة…' + conf;
+  if (s === 'stuck') return 'المزامنة لسه بتحاول' + (t ? ' · آخر محاولة ' + t : '') + conf;
+  if (s === 'idle') return st.last ? 'متزامن · آخر مزامنة ' + t : 'المزامنة لسه ما بدأتش';
   if (s === 'offline') { var d = syCounts(); return 'في انتظار الاتصال' + (d ? ' · ' + num(d) + ' تغيير هيتبعت' : '') + (t ? ' · آخر مزامنة ' + t : '') + conf; }
   if (!st.last) return 'المزامنة لسه ما بدأتش' + conf;
   var d2 = syCounts();
